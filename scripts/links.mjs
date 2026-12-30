@@ -28,7 +28,8 @@ if (other) {
   let same = false;
   for (let i = 0; i < 15 && !same; i++) {
     if (i) await new Promise((go) => { setTimeout(go, 2000); });
-    same = await whole(site) === await whole(other);
+    // an address made just now is not found everywhere at once
+    same = await whole(site).catch(() => null) === await whole(other);
   }
   say(same, `${site} serves the page of ${other}`);
 }
