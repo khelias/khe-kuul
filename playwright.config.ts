@@ -10,7 +10,7 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // GitHub's machine draws the globes in software
+  // GitHub's Mac has three cores
   ...(process.env.CI ? { workers: 2 } : {}),
   reporter: 'list',
   use: { baseURL: `http://localhost:${String(PORT)}`, trace: 'off', launchOptions },
