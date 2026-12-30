@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>khelias/khe-workspace//renovate-presets/npm-app.json",
+    "github>khelias/khe-workspace//renovate-presets/guards.json"
+  ],
+  "packageRules": [
+    {
+      "description": "What the globe draws: a person looks at it before it is merged.",
+      "matchPackageNames": ["@khelias/geo", "three"],
+      "automerge": false
+    }
+  ]
+}

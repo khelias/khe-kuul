@@ -1,0 +1,1034 @@
+import { expect as baseExpect, test, type Page } from '@playwright/test';
+import { paints } from '../web/content/copy/lumekuul.ts';
+import { bare, fromLink, toLink } from '../web/src/globe/link.ts';
+import { lock, unlock } from '../web/src/globe/short.ts';
+import { NO_FACTS } from '@khelias/geo/house/register';
+import { NO_CHANGES } from '@khelias/geo/house/shape';
+import { house, record, withLowRoof } from '@khelias/geo/house/fixture';
+
+const LINK = toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES }, paints);
+const LETTER = toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address: 'Männi tee 7', from: 'Mari', words: 'Tere, vanaema!' } }, paints);
+/** No tile here has a house there. */
+const NOWHERE = toLink({ code: '', x: 600250, y: 6600250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES }, paints);
+
+// the globe's first frame is slow on a busy machine with software WebGL
+const expect = baseExpect.configure({ timeout: 30_000 });
+test.describe.configure({ timeout: 90_000 });
+// a quarter of the pixels: what is drawn is looked at by hand, not here
+test.use({ deviceScaleFactor: 0.5 });
+
+const at = (over: Record<string, string>) => ({
+  ipikkaadress: 'Männi tee 7, Näidisküla, Näidisvald, Harju maakond', aadresstekst: 'Männi tee 7',
+  tunnus: '199900001', ads_oid: 'EE99900001', koodaadress: '370000000000000000000000000000001',
+  viitepunkt_x: '500250', viitepunkt_y: '6500250', ...over,
+});
+
+/** The pages whose short links are kept by the real Worker: the others send the long one, whatever the tests before them have used up. */
+const withStore = new WeakSet<Page>();
+
+/** The invented tile is the only one there is, and nothing goes out to the state's servers. */
+async function open(page: Page, search: 'ok' | 'down' = 'ok', hash = '', fresh = false): Promise<void> {
+  await page.route(/\/api\/eelvaade\/v1\/(?!1000_13000$)/, (r) => r.fulfill({ status: 404, json: { status: 'not_found' } }));
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ status: 503 }));
+  await page.route('https://kaart.maaamet.ee/**', (r) => r.fulfill({ status: 503 }));
+  await page.route('https://inaadress.maaamet.ee/**', (r) => {
+    if (search === 'down') return r.fulfill({ status: 503 });
+    const asked = new URL(r.request().url()).searchParams.get('address') ?? '';
+    // a number from the register, as the random pick asks: the same home answers to any of them
+    if (/^\d{9}$/.test(asked)) return r.fulfill({ json: { addresses: [at({ tunnus: asked })] }, headers: { 'access-control-allow-origin': '*' } });
+    const known = asked.startsWith('Männi');
+    const shed = at({ tunnus: '199900002', ads_oid: 'ME99900002', viitepunkt_x: '500264', viitepunkt_y: '6500252' });
+    return r.fulfill({ json: { addresses: known ? [shed, at({})] : [] }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  if (!withStore.has(page)) await page.route('**/api/l/*', (r) => r.fulfill({ status: 503 }));
+  // only the part after # changes: the page would not load again
+  if (fresh) await page.goto('about:blank');
+  await page.goto(`/${hash}`);
+}
+
+const globe = (page: Page) => page.locator('[data-globe]');
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** Opens the panel and waits until the house has come near, so that a spot of the page stays on the same spot of it. */
+async function putRight(page: Page): Promise<void> {
+  await button(page, 'Muuda').click();
+  await page.waitForTimeout(1000);
+}
+/** What the link holds, asked of the page itself: page.url() may lag a tap behind, and one tap more undoes the last. */
+const keptIn = async (page: Page) => fromLink(await page.evaluate(() => location.hash), paints);
+/** Shakes a sent globe, which then shows its house. */
+async function reveal(page: Page): Promise<void> {
+  await button(page, 'Raputa').click();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+}
+const said = (page: Page) => page.locator('[data-status]');
+
+/** Opens the search and types. */
+async function type(page: Page, text: string): Promise<void> {
+  await button(page, 'Kirjuta oma aadress').click();
+  await page.getByRole('combobox', { name: 'Aadress' }).fill(text);
+}
+async function home(page: Page): Promise<void> {
+  await type(page, 'Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+}
+
+test('an empty globe waits for an address, gives its home, and a shake, a tap and the phone move it', async ({ page }) => {
+  await open(page);
+  await expect(button(page, 'Raputa')).toHaveCount(0);
+  await type(page, 'Männi tee 7');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Aadress' }).press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(said(page)).toHaveText('');
+
+  await button(page, 'Raputa').click();
+  await expect(globe(page)).toHaveAttribute('data-shaken', '1');
+  await globe(page).click();
+  await expect(globe(page)).toHaveAttribute('data-shaken', '2');
+
+  // turning it is not a tap
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(globe(page)).toHaveAttribute('data-shaken', '2');
+
+  const move = (x: number) =>
+    page.evaluate((v) => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: v, y: 0, z: 0 } })), x);
+  await move(3);
+  await expect(said(page)).toHaveText('Raputa telefoni.');
+  await expect(globe(page)).toHaveAttribute('data-shaken', '2');
+  await move(18);
+  await expect(globe(page)).toHaveAttribute('data-shaken', '3');
+});
+
+test('the colours of an own house are asked once it is there, and go with its link', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await expect(page.getByText('Mis värvi on maja?')).toBeVisible();
+  await button(page, 'Helehall').click();
+  await button(page, 'Tumehall').click();
+  await button(page, 'Sobib').click();
+  await expect(button(page, 'Tumehall')).toHaveCount(0);
+  await expect(page.getByText('Mis värvi on aknaraamid?')).toBeVisible();
+  await button(page, 'Tumehallid raamid').click();
+  await expect(button(page, 'Tumehallid raamid')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Sobib').click();
+  await expect(page.getByText('Mida õue panna?')).toBeVisible();
+  await button(page, 'Koer').click();
+  await button(page, 'Auto').click();
+  await button(page, 'Koer').click();
+  await button(page, 'Lumememmi: 1').click();
+  await expect(button(page, 'Lumememmi: 2')).toBeVisible();
+  await expect(button(page, 'Auto')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Sobib').click();
+  await expect(button(page, 'Sobib')).toHaveCount(0);
+  const kept = await keptIn(page);
+  expect(kept?.yard).toEqual({ men: 2, dog: false, cat: false, car: true, sledge: false });
+  expect([kept?.color, kept?.changes.style.frame, kept?.words?.address]).toEqual(['#6b7887', 1, 'Männi tee 7']);
+  // it is asked once
+  await putRight(page);
+  await button(page, 'Valmis').click();
+  await page.waitForTimeout(5000);
+  await expect(button(page, 'Sobib')).toHaveCount(0);
+});
+
+test('a globe that was made is found again on the same device, and one that was sent is not kept', async ({ page }) => {
+  await open(page);
+  await expect(button(page, 'Sinu lumekuulid')).toHaveCount(0);
+  await home(page);
+  await putRight(page);
+  await button(page, 'Punane').click();
+  const link = await page.evaluate(() => location.hash);
+  await open(page);
+  await button(page, 'Sinu lumekuulid').click();
+  await button(page, 'Männi tee 7').first().click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await page.evaluate(() => location.hash)).toBe(link);
+
+  await open(page);
+  await button(page, 'Sinu lumekuulid').click();
+  await button(page, 'Eemalda nimekirjast: Männi tee 7').click();
+  await expect(button(page, 'Männi tee 7')).toHaveCount(0);
+  await open(page, 'ok', link);
+  await expect(button(page, 'Raputa')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('kuulid'))).toBe('[]');
+});
+
+test('the house is put right, and a link brings the same house to somebody else', async ({ page }) => {
+  // two globes and dozens of taps, all drawn in software
+  test.setTimeout(180_000);
+  await open(page);
+  await home(page);
+  await putRight(page);
+  await button(page, 'Punane').click();
+  await expect(button(page, 'Punane')).toHaveAttribute('aria-pressed', 'true');
+  const kept = () => keptIn(page);
+  expect((await kept())?.color).toBe('#a8483a');
+
+  // the wall stands somewhere in the globe, and has room for one more only here and there: touch all over it
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  const touch = async (until: () => Promise<boolean>) => {
+    for (let i = 0; i < 300 && !(await until()); i++) {
+      await page.mouse.click(box.x + box.width * (0.3 + 0.65 * ((i * 0.618) % 1)), box.y + box.height * (0.4 + 0.35 * ((i * 0.755) % 1)));
+    }
+    expect(await until()).toBe(true);
+  };
+  await button(page, 'Tellis').click();
+  await expect(button(page, 'Tellis')).toHaveAttribute('aria-pressed', 'true');
+
+  await button(page, 'Uksed').click();
+  await button(page, 'Kahe poolega uks').click();
+  await button(page, 'Sinine uks').click();
+  expect((await kept())?.changes.style).toMatchObject({ wall: 4, panes: null, door: 4, paint: 2 });
+  await expect(button(page, 'Võta ära')).toHaveCount(0);
+  // as with the windows, a touch of a bare wall puts one more there, like the one in hand
+  await touch(async () => (await kept())?.changes.doors.length === 1);
+  const door = (await kept())?.changes.door;
+  expect(door).toBeTruthy();
+  expect((await kept())?.changes.doors).toMatchObject([{ kind: 4, paint: 2 }]);
+  await button(page, 'Klaasiga uks').click();
+  await button(page, 'Valge uks').click();
+  expect((await kept())?.changes).toMatchObject({ door, doors: [{ kind: 2, paint: 4 }], style: { door: 4, paint: 2 } });
+  await expect(button(page, 'Klaasiga uks')).toHaveAttribute('aria-pressed', 'true');
+  // taken away and put there again: this small house has no sure room for a third
+  await button(page, 'Võta ära').click();
+  expect((await kept())?.changes.doors ?? []).toHaveLength(0);
+  await touch(async () => (await kept())?.changes.doors.length === 1);
+  await button(page, 'Aknad').click();
+  await touch(async () => {
+    const changes = (await kept())?.changes;
+    return (changes?.gone.length ?? 0) + (changes?.added.length ?? 0) > 0;
+  });
+  await button(page, 'Valmis').click();
+  await expect(button(page, 'Jaga')).toBeVisible();
+
+  const link = page.url();
+  // the one who made it keeps the buttons over a reload
+  await page.reload();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  // only a house that shows more than one door has something to take away
+  await expect(button(page, 'Võta ära')).toBeVisible();
+  await button(page, 'Valmis').click();
+
+  // one globe drawn at a time
+  await page.goto('about:blank');
+  const other = await page.context().newPage();
+  await open(other, 'ok', new URL(link).hash);
+  await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(new URL(other.url()).hash).toBe(new URL(link).hash);
+  await reveal(other);
+  await expect(button(other, 'Muuda')).toHaveCount(0);
+});
+
+test('the address in a link is written on its own house, and not on a neighbour that is nearest', async ({ page }) => {
+  const sent = (x: number, address: string) => toLink({ code: '', x, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address } }, paints);
+  await open(page, 'ok', sent(500250, 'Männi tee 7 // Kase 2'));
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7 // Kase 2');
+  // that house is gone from the map
+  await open(page, 'ok', sent(500260, 'Kase 4'), true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('a carport that the register tells of is open at once, and a tap on its roof closes it', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [withLowRoof()] } }));
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({
+    headers: { 'access-control-allow-origin': '*' },
+    json: { ehitis: {
+      ehitiseAndmed: { esmaneKasutus: '2008' },
+      ehitisePohiandmed: { maxKorrusteArv: '1', maaalusteKorrusteArv: '0', ehitisalunePind: '120', suletud_netopind: '80' },
+    } },
+  }));
+  await home(page);
+  const opened = async () => (await keptIn(page))?.changes.open;
+  expect(await opened()).toHaveLength(1);
+  await putRight(page);
+  await button(page, 'Varjualune').click();
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  for (let i = 0; i < 48 && (await opened())?.length; i++) {
+    await page.mouse.click(box.x + box.width * (0.25 + 0.07 * (i % 8)), box.y + box.height * (0.65 - 0.05 * Math.floor(i / 8)));
+  }
+  expect(await opened()).toEqual([]);
+  // closed by hand stays closed
+  await page.reload();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await opened()).toEqual([]);
+});
+
+test('a page with a house names no other address that a browser would share in place of its link', async ({ page }) => {
+  await open(page);
+  // for a search engine, which sees only the empty globe
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://kuul.khe.ee/');
+  await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+  await home(page);
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+  // a sent one also while it is on its way
+  await page.route('**/api/eelvaade/**', () => undefined);
+  await open(page, 'ok', LINK, true);
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+});
+
+test('a link opens with its words also when an app has added to it or has written its # in another way', async ({ page }) => {
+  for (const changed of [`${LETTER}?fbclid=IwAR0_x-y`, `${LETTER}.`, `%23${LETTER.slice(1)}`]) {
+    await open(page, 'ok', changed, true);
+    await expect(page.getByText('„Tere, vanaema!“'), changed).toBeVisible();
+    await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+    expect(await page.evaluate(() => location.pathname + location.hash)).toBe(`/${LETTER}`);
+  }
+  await page.goto('/puudub');
+  await expect(page.getByText('Sellist lehte ei ole.')).toBeVisible();
+});
+
+test('a link whose house does not come at first is tried again, and once more when the person is back', async ({ page }) => {
+  await open(page);
+  let down = 1;
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => (down-- > 0 ? r.abort() : r.fallback()));
+  await open(page, 'ok', LETTER, true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  down = Infinity;
+  await open(page, 'ok', LETTER, true);
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+  down = 0;
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('a link with a number says so when the register is silent, and shows no neighbour for its house', async ({ page }) => {
+  const numbered = toLink({ code: '199900009', x: 500262, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES }, paints);
+  await open(page, 'ok', numbered);
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(globe(page)).not.toHaveAttribute('data-shown');
+  expect(await page.evaluate(() => location.hash)).toBe(numbered);
+  // one that it no longer knows is another matter: the nearest house, as such a link has always opened
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ status: 400, headers: { 'access-control-allow-origin': '*' }, json: { message: 'Building Not Found!' } }));
+  await page.goto('about:blank');
+  await page.goto(`/${numbered}`);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('what is written after the link was copied takes back that it is', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await home(page);
+  await button(page, 'Jaga').click();
+  await button(page, 'Kopeeri link').click();
+  await expect(page.getByText(/Link on kopeeritud/)).toBeVisible();
+  await page.getByLabel('Kellelt?').fill('Mari');
+  await expect(page.getByText(/Link on kopeeritud/)).toHaveCount(0);
+});
+
+test('the link is copied also where the new clipboard is shut', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('', 'NotAllowedError')); });
+  await open(page);
+  await home(page);
+  await button(page, 'Jaga').click();
+  await button(page, 'Kopeeri link').click();
+  await expect(page.getByText('Link on kopeeritud. Kleebi see sõnumisse.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.evaluate(() => location.href));
+});
+
+test('a page that was left open loads the new one when it is seen again, with its house', async ({ page }) => {
+  await open(page);
+  await home(page);
+  const link = await page.evaluate(() => location.hash);
+  await page.evaluate(() => { Object.assign(window, { old: true }); });
+  // the site has a newer page by then
+  await page.route((url) => url.pathname === '/', async (r) => {
+    if (r.request().resourceType() !== 'fetch') return r.fallback();
+    const now = await r.fetch();
+    return r.fulfill({ response: now, body: (await now.text()).replace(/(\/assets\/index-)[^".]+\.js/, '$1new.js') });
+  });
+  const seen = (hidden: boolean, later: number) => page.evaluate(([is, ms]) => {
+    const at = Date.now() + ms;
+    Date.now = () => at;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => is });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, [hidden, later] as const);
+  await seen(true, 0);
+  await seen(false, 11 * 60_000);
+  await expect.poll(() => page.evaluate(() => 'old' in window).catch(() => true)).toBe(false);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(button(page, 'Muuda')).toBeVisible();
+  expect(await page.evaluate(() => location.hash)).toBe(link);
+});
+
+/** A house with a second door and words, as it is sent back. */
+const DOORS = toLink({
+  code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS,
+  changes: { ...NO_CHANGES, door: { x: -2, y: 0, z: 4, nx: 0, nz: 1 }, doors: [{ x: 2, y: 0, z: 4, nx: 0, nz: 1, kind: 2, paint: 2 }] }, words: { address: 'Männi tee 7', from: 'Mari' },
+}, paints);
+const hashOf = (page: Page) => page.evaluate(() => location.hash);
+const copied = async (page: Page) => new URL(await page.evaluate(() => navigator.clipboard.readText())).hash;
+
+test('a globe is sent by a short link, which opens it elsewhere as it was and stays short until it is put right', async ({ page, browser }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  withStore.add(page);
+  await open(page, 'ok', DOORS);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await reveal(page);
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Kollane').click();
+  await button(page, 'Valmis').click();
+  await button(page, 'Saada vastu').click();
+  await page.getByLabel('Kellelt?').fill('Vanaema');
+  const stored = page.waitForResponse((r) => r.url().includes('/api/l/') && (r.request().postDataBuffer()?.length ?? 0) > 0 && r.ok());
+  await page.getByLabel('Paar sõna kaasa').fill('Aitäh!');
+  await stored;
+  // what was typed has rested, and its own link is there
+  await page.waitForTimeout(1500);
+  await button(page, 'Kopeeri link').click();
+  await expect(page.getByText('Link on kopeeritud. Kleebi see sõnumisse.')).toBeVisible();
+  const short = await copied(page);
+  expect(short).toMatch(/^#1-[0-9A-Za-z]{22}$/);
+  // the maker's own page does not lean on the server
+  const long = await hashOf(page);
+  expect(fromLink(long, paints)).toMatchObject({ color: '#ecc27a', words: { from: 'Vanaema', words: 'Aitäh!' } });
+  await page.goto('about:blank');
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  withStore.add(other);
+  await open(other, 'ok', `${short}?fbclid=IwAR0_x-y`);
+  await expect(other.getByText('„Aitäh!“')).toBeVisible();
+  await expect(other.getByText('Vanaema', { exact: true })).toBeVisible();
+  await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await reveal(other);
+  expect(await hashOf(other)).toBe(short);
+  await other.reload();
+  await expect(other.locator('main')).toHaveAttribute('data-state', 'visit');
+  expect(await hashOf(other)).toBe(short);
+  // one that does not open leaves the address of the house that is there
+  await other.evaluate(() => { location.hash = '#1-katki'; });
+  await expect(said(other)).toHaveText(/poolik/);
+  expect(await hashOf(other)).toBe(short);
+  await button(other, 'Kohenda maja').click();
+  const back = await keptIn(other);
+  expect(back).toMatchObject({ color: '#ecc27a', changes: { doors: [{ kind: 2, paint: 2 }] } });
+  await context.close();
+});
+
+test('the long link is sent at once when the short one is not there', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await home(page);
+  // no answer yet
+  await page.route('**/api/l/*', () => undefined);
+  await button(page, 'Jaga').click();
+  await button(page, 'Kopeeri link').click();
+  await expect(page.getByText(/Link on kopeeritud/)).toBeVisible();
+  expect(await copied(page)).toBe(await hashOf(page));
+  expect((await keptIn(page))?.words?.address).toBe('Männi tee 7');
+});
+
+test('a short link waits for what it opens with a card that says no more than it knows, and an early tap is remembered', async ({ page }) => {
+  const { short, data } = await lock(LETTER);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await open(page);
+  await page.route('**/api/l/*', async (r) => {
+    await held;
+    await r.fulfill({ body: Buffer.from(data), contentType: 'application/octet-stream' });
+  });
+  withStore.add(page);
+  await open(page, 'ok', `#${short}`, true);
+  await expect(page.getByText('Sulle saadeti lumekuul')).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await expect(page.locator('[data-words]')).toHaveText('');
+  await button(page, 'Raputa').click();
+  release();
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit', { timeout: 6000 });
+  expect(await hashOf(page)).toBe(`#${short}`);
+});
+
+test('a short link that is cut or no longer kept says so, and one that the server is silent about is asked for again', async ({ page }) => {
+  const { short, data } = await lock(LETTER);
+  expect(await unlock(short, data)).toBe(LETTER);
+  withStore.add(page);
+  await open(page);
+  for (const lost of [`#${short.slice(0, 12)}`, `#${short}`]) {
+    await open(page, 'ok', lost, true);
+    await expect(said(page), lost).toHaveText(/poolik/);
+    await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+    await expect(page.getByText('Sulle saadeti lumekuul')).toBeHidden();
+  }
+  let down = Infinity;
+  await page.route('**/api/l/*', (r) => (down-- > 0 ? r.abort() : r.fulfill({ body: Buffer.from(data), contentType: 'application/octet-stream' })));
+  await open(page, 'ok', `%23${short}`, true);
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  expect(bare(await hashOf(page))).toBe(short);
+  down = 0;
+  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+});
+
+test('a globe that is asked for while a short link is opened takes its place', async ({ page }) => {
+  const { short, data } = await lock(LETTER);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await open(page);
+  await page.route('**/api/l/*', async (r) => {
+    await held;
+    await r.fulfill({ body: Buffer.from(data), contentType: 'application/octet-stream' }).catch(() => undefined);
+  });
+  await page.evaluate((hash) => { location.hash = hash; }, `#${short}`);
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await page.evaluate((hash) => { location.hash = hash; }, LINK);
+  release();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(page.getByText('„Tere, vanaema!“')).toBeHidden();
+  expect(await hashOf(page)).toBe(LINK);
+});
+
+test('a link that is not ours opens the empty globe', async ({ page }) => {
+  await open(page, 'ok', '#m=1.2.3&n=%3Cb%3E&v=000000');
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await expect(globe(page).locator('canvas')).toBeVisible();
+  await expect(globe(page)).not.toHaveAttribute('data-shown');
+  await expect(said(page)).toHaveText(/poolik/);
+});
+
+test('a sent house stays under the snow, with its sender\'s words, until it is shaken, and can be put right and sent back', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const sent = toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address: 'Männi tee 7', from: 'Mari', words: 'Tere, <b>vanaema</b>!' } }, paints);
+  await open(page, 'ok', sent);
+  await expect(page.getByText('Tere, <b>vanaema</b>!')).toBeVisible();
+  await expect(page.getByText('Mari', { exact: true })).toBeVisible();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeHidden();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  // a phone may throw the page away and load it again before anybody has shaken it
+  await page.reload();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  // the hand that opens the link moves the phone: that is not yet a shake
+  const shake = () => page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } })));
+  await shake();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await page.waitForTimeout(1600);
+  await shake();
+  await expect(said(page)).toHaveText('See maja on päriselt olemas.');
+  // opened again it is there at once
+  await page.reload();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Kollane').click();
+  await button(page, 'Valmis').click();
+  await expect(page.getByText('Mari', { exact: true })).toBeHidden();
+  await button(page, 'Saada vastu').click();
+  await page.getByLabel('Kellelt?').fill('Vanaema');
+  await page.getByLabel('Paar sõna kaasa').fill('Aitäh!');
+  // no sheet to send it by here: it says from the start that it only copies
+  await expect(button(page, 'Saada link')).toHaveCount(0);
+  await button(page, 'Kopeeri link').click();
+  await expect(page.getByText('Link on kopeeritud. Kleebi see sõnumisse.')).toBeVisible();
+  await expect(button(page, 'Kopeeri link')).toBeVisible();
+  const back = fromLink(new URL(await page.evaluate(() => navigator.clipboard.readText())).hash, paints);
+  expect(back).toMatchObject({ color: '#ecc27a', words: { address: 'Männi tee 7', from: 'Vanaema', words: 'Aitäh!' } });
+});
+
+test.describe('in Messenger, which takes a shaken phone for a fault to report', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/MessengerForiOS;FBAV/540.0.0.0]' });
+  test('a sent house comes out by a tap on the globe, and the phone is not asked for its movement', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.assign(window, { asked: 0 });
+      Object.assign(DeviceMotionEvent, { requestPermission: () => { (window as unknown as { asked: number }).asked++; return Promise.resolve('granted'); } });
+    });
+    await open(page, 'ok', LINK);
+    await expect(said(page)).toHaveText('Puuduta kuuli, siis näed, mis lume all on.');
+    await expect(globe(page)).toHaveAttribute('data-shown', /./);
+    await page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } })));
+    await expect(globe(page)).not.toHaveAttribute('data-shaken');
+    await globe(page).click();
+    await expect(said(page)).toHaveText('See maja on päriselt olemas.');
+    expect(await page.evaluate(() => (window as unknown as { asked: number }).asked)).toBe(0);
+  });
+  test('a tap before the globe is there is remembered', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((done) => { release = done; });
+    await page.route('**/assets/scene-*.js', async (r) => {
+      await held;
+      await r.fallback();
+    });
+    await open(page, 'ok', LINK);
+    await expect(said(page)).toHaveText('Puuduta kuuli, siis näed, mis lume all on.');
+    await expect(page.locator('[data-globe] canvas')).toHaveCount(0);
+    await globe(page).click();
+    release();
+    await expect(said(page)).toHaveText('See maja on päriselt olemas.', { timeout: 6000 });
+  });
+});
+
+test('a sent house comes out by itself when nobody shakes it, and at once when it was shaken too early', async ({ page }) => {
+  let release = () => {};
+  let held = new Promise<void>((done) => { release = done; });
+  await open(page, 'ok', LINK);
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
+  await page.route('**/api/eelvaade/v1/1000_13000', async (r) => {
+    await held;
+    await r.fallback();
+  });
+  await open(page, 'ok', LINK, true);
+  await button(page, 'Raputa').click();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  release();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit', { timeout: 5000 });
+  held = Promise.resolve();
+});
+
+test('a wait that is long says that the network is slow', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/eelvaade/**', () => undefined);
+  await page.evaluate((hash) => { location.hash = hash; }, LINK);
+  await expect(said(page)).toHaveText(/lume all on/);
+  await expect(said(page)).toHaveText(/aeglane/);
+});
+
+test('an address with several buildings shows its largest home, and the others by a tap', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [
+    house({ etak: '2', ehr: '199900002', ads: 'ME99900002', x: 500264, y: 6500252, size: [5, 3, 4] }), house({ ehr: '199900001', ads: 'EE99900001', x: 500250, y: 6500250 }),
+  ] } }));
+  await home(page);
+  const x = async () => (await keptIn(page))?.x;
+  expect(await x()).toBe(500250);
+  await button(page, 'Vale maja?').click();
+  await expect.poll(x).toBe(500264);
+  await expect(button(page, 'Vale maja?')).toBeVisible();
+  await button(page, 'Vale maja?').click();
+  await expect.poll(x).toBe(500250);
+  // the wrong one is not kept, and the right one is asked about like the first
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('kuulid') ?? '[]') as { house: string }[]).length)).toBe(1);
+  await expect(page.getByText('Mis värvi on maja?')).toBeVisible();
+  // who puts it right has the right one
+  await putRight(page);
+  await button(page, 'Punane').click();
+  await button(page, 'Valmis').click();
+  await expect(button(page, 'Vale maja?')).toHaveCount(0);
+});
+
+test('the movement permission is asked in the tap that chooses a house, and a refusal leaves the button working', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { asked: 0 });
+    Object.assign(DeviceMotionEvent, { requestPermission: () => {
+      Object.assign(window, { asked: (window as unknown as { asked: number }).asked + 1 });
+      return Promise.resolve('denied');
+    } });
+  });
+  await open(page);
+  const asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked);
+  expect(await asked()).toBe(0);
+  await home(page);
+  expect(await asked()).toBe(1);
+  await button(page, 'Raputa').click();
+  await button(page, 'Raputa').click();
+  await expect(globe(page)).toHaveAttribute('data-shaken', '2');
+  expect(await asked()).toBe(1);
+
+  // who got a link has chosen nothing: the first shake asks
+  const hash = new URL(page.url()).hash;
+  await page.evaluate(() => { history.replaceState(null, '', location.href); });
+  await open(page, 'ok', hash, true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await asked()).toBe(0);
+  await reveal(page);
+  expect(await asked()).toBe(1);
+});
+
+test('a phone that moves from the start says so once the house is there, and one tap ends the search', async ({ page }) => {
+  await open(page);
+  await expect(globe(page).locator('canvas')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 3, y: 0, z: 0 } })));
+  // Enter before the list has had time to come
+  await type(page, 'Männi tee 7');
+  await page.getByRole('combobox', { name: 'Aadress' }).press('Enter');
+  await expect(said(page)).toHaveText('Raputa telefoni.');
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  // the room beside the glass is not the globe
+  await page.mouse.click(8, 200);
+  await expect(globe(page)).not.toHaveAttribute('data-shaken');
+});
+
+test('a house that is not found leaves the one before it, with the buttons it had', async ({ page }) => {
+  await open(page, 'ok', LINK);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await reveal(page);
+  await button(page, 'Pane oma maja lumekuuli').click();
+  await button(page, 'Kihnu muuseum').click();
+  await expect(said(page)).toHaveText(/ei ole andmeid/);
+  await expect(button(page, 'Muuda')).toHaveCount(0);
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  // a link that does not open leaves the address of the house that is there
+  for (const bad of [NOWHERE, '#katki']) {
+    await page.evaluate((hash) => { location.hash = hash; }, bad);
+    await expect(page).toHaveURL(new RegExp(`${LINK}$`));
+  }
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('the address that comes late is written on its house, also when another was looked for meanwhile', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await open(page);
+  await page.route(/gazetteer\?address=199900001&/, async (r) => {
+    await held;
+    await r.fulfill({ json: { addresses: [at({})] }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.evaluate((hash) => { location.hash = hash; }, LINK);
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await reveal(page);
+  await page.evaluate((hash) => { location.hash = hash; }, NOWHERE);
+  release();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(said(page)).toHaveText(/ei ole andmeid/);
+});
+
+test('on a small phone held sideways the way out of putting right is on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 325 });
+  await open(page);
+  await home(page);
+  await button(page, 'Muuda').click();
+  // this house has one roof
+  await expect(button(page, 'Varjualune')).toHaveCount(0);
+  await button(page, 'Uksed').click();
+  await expect(button(page, 'Valmis')).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'Uksed')).toBeInViewport({ ratio: 1 });
+});
+
+test('the house data that does not come is said so, and no other house is shown for it @phone', async ({ page }) => {
+  await open(page);
+  // as Cloudflare answers when the day's free requests are used up
+  await page.route('**/api/eelvaade/**', (r) => r.fulfill({ status: 429, body: 'error code: 1027' }));
+  await type(page, 'Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(globe(page)).not.toHaveAttribute('data-shown');
+});
+
+test('a letter whose house does not come still says who wrote and what, beside what went wrong @phone', async ({ page }) => {
+  const letter = (x: number) => toLink({ code: '', x, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { from: 'Mari', words: 'Tere, vanaema!' } }, paints);
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ status: 429, body: 'error code: 1027' }));
+  await open(page, 'ok', letter(500250));
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+  await expect(page.getByText('Mari', { exact: true })).toBeVisible();
+  // and where there is no such house
+  await page.evaluate((hash) => { location.hash = hash; }, letter(600250));
+  await expect(said(page)).toHaveText(/ei ole andmeid/);
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+});
+
+test('the site is closed to all but its own files and the two registers, and can be found @phone', async ({ page, request }) => {
+  const front = await request.get('/');
+  expect(front.headers()['content-security-policy']).toContain("default-src 'none'");
+  expect(await front.text()).not.toContain('noindex');
+  const picture = /og:image" content="https:\/\/kuul\.khe\.ee(\/[^"]+)"/.exec(await front.text())?.[1] ?? '/puudub';
+  for (const file of [picture, '/khe.svg', '/robots.txt', '/sitemap.xml']) expect((await request.get(file)).status(), file).toBe(200);
+  const tile = await request.get('/api/eelvaade/v1/1000_13000');
+  expect([tile.status(), tile.headers()['x-content-type-options']]).toEqual([200, 'nosniff']);
+  // nothing of the shop
+  for (const gone of ['/api/kink', '/telli/', '/tingimused.pdf', '/lumekuul/']) expect((await request.get(gone)).status(), gone).toBe(404);
+  // and nothing that the page asks for is refused by its own policy
+  const refused: string[] = [];
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) refused.push(m.text()); });
+  await open(page);
+  await home(page);
+  expect(refused).toEqual([]);
+});
+
+/** The rows of the box that tells what is real, as they are read. */
+const told = (page: Page) => page.locator('dl div').allTextContents();
+const about = (page: Page) => button(page, 'Mis siin on päris?').click();
+const FROM_MAP = ['Pikkus ja laius12,0 × 8,0 m', 'Kõrgus6,2 m', 'Puud kõrguskaardilei ole teada'];
+
+test('the box tells what the state knows of a house that was typed, and what is not known', async ({ page }) => {
+  await open(page);
+  await about(page);
+  await expect(page.getByText('Päris on maja kuju')).toBeVisible();
+  await expect(page.locator('[data-bare]')).toBeHidden();
+  await button(page, 'Sulge').click();
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: record }));
+  await home(page);
+  await about(page);
+  await expect(page.locator('[data-bare]')).toBeVisible();
+  expect(await told(page)).toEqual(['Kasutusel aastast1938', 'Korruseid2', 'Välisseinadpuit (vooder)', 'Katusplekk, eterniit', 'Ehitisealune pind96 m²', ...FROM_MAP]);
+  await expect(page.getByText('Meie serverisse jõuab')).toBeHidden();
+  await page.getByText('Mis andmed kuhu lähevad?').click();
+  await expect(page.getByText('Meie serverisse jõuab')).toBeVisible();
+});
+
+test('of a sent house the register is asked when the box is opened, and nothing is told while it is under the snow @phone', async ({ page }) => {
+  await open(page, 'ok', LINK);
+  let asked = 0;
+  let answers = false;
+  await page.route('https://livekluster.ehr.ee/**', (r) => {
+    asked++;
+    return answers ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: record }) : r.fulfill({ status: 503 });
+  });
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await about(page);
+  await expect(page.locator('[data-bare]')).toBeHidden();
+  await button(page, 'Sulge').click();
+  await reveal(page);
+  expect(asked).toBe(0);
+  await about(page);
+  await expect(page.getByText('Ehitisregister praegu ei vasta.')).toBeVisible();
+  expect(await told(page)).toEqual(['Kasutusel aastastei ole teada', 'Korruseidei ole teada', 'Välisseinadei ole teada', 'Katusei ole teada', 'Ehitisealune pindei ole teada', ...FROM_MAP]);
+  await button(page, 'Sulge').click();
+  answers = true;
+  await about(page);
+  await expect(page.getByText('puit (vooder)')).toBeVisible();
+  await expect(page.getByText('Ehitisregister praegu ei vasta.')).toBeHidden();
+  expect(asked).toBe(2);
+});
+
+test('a house that the 3D map lacks is drawn from its outline and says so, and one that is only near is not told of as the one asked for', async ({ page }) => {
+  await open(page);
+  const outline = { ruumikuju: [{ geometry: { type: 'Polygon', coordinates: [[[500244, 6500246], [500256, 6500246], [500256, 6500254], [500244, 6500254], [500244, 6500246]]] } }] };
+  let known: object = { ehitis: { ...record.ehitis, ehitiseKujud: outline } };
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: known }));
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [house({ ehr: '', ads: '', x: 500258 })] } }));
+  await home(page);
+  await about(page);
+  await expect(page.getByText('Riigi 3D-kaardil seda maja veel ei ole.')).toBeVisible();
+  expect((await told(page)).filter((row) => /1938|Pikkus|Kõrgus/.test(row))).toEqual(['Kasutusel aastast1938', 'Pikkus ja laiusei ole teada', 'Kõrgusei ole teada']);
+
+  known = record;
+  await open(page, 'ok', '', true);
+  await home(page);
+  await about(page);
+  await expect(page.getByText('Sellisena tunneb seda maja riik')).toBeVisible();
+  expect((await told(page)).slice(0, 6)).toEqual(['Kasutusel aastastei ole teada', 'Korruseidei ole teada', 'Välisseinadei ole teada', 'Katusei ole teada', 'Ehitisealune pindei ole teada', FROM_MAP[0]]);
+});
+
+
+test.describe('on a phone with a sheet of its own to send by', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('the link goes there, and is copied when the sheet does not open @phone', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.addInitScript(() => {
+      Object.assign(window, { opens: true, shared: [] });
+      Object.assign(navigator, {
+        canShare: () => true,
+        share: (what: ShareData) => {
+          const w = window as unknown as { opens: boolean; shared: ShareData[] };
+          w.shared.push(what);
+          return w.opens ? Promise.resolve() : Promise.reject(new TypeError('no sheet'));
+        },
+      });
+    });
+    await open(page);
+    await home(page);
+    await button(page, 'Jaga').click();
+    await expect(button(page, 'Kopeeri link')).toHaveCount(0);
+    await page.evaluate(() => { Object.assign(window, { opens: false }); });
+    await button(page, 'Saada link').click();
+    await expect(page.getByText('Link on kopeeritud. Kleebi see sõnumisse.')).toBeVisible();
+    await expect(button(page, 'Saada link')).toBeVisible();
+    await page.evaluate(() => { Object.assign(window, { opens: true }); });
+    await button(page, 'Saada link').click();
+    await expect(button(page, 'Saada veel kellelegi')).toBeVisible();
+    const last = await page.evaluate(() => (window as unknown as { shared: ShareData[] }).shared.at(-1));
+    expect(last?.url).toBe(await page.evaluate(() => location.href));
+    expect(last?.text).toMatch(/Ava ja vaata, mis lume all on\.$/);
+  });
+});
+
+test('who got a globe keeps its picture by one button', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await reveal(page);
+  const file = page.waitForEvent('download');
+  await button(page, 'Salvesta pilt').click();
+  expect((await file).suggestedFilename()).toBe('lumekuul.jpg');
+  await expect(said(page)).toHaveText('Pilt on salvestatud.');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test.describe('in Facebook on Android, whose browser saves nothing', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 16; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]' });
+  test('the picture is shown, with what to do @phone', async ({ page }) => {
+    await open(page, 'ok', LETTER);
+    let files = 0;
+    page.on('download', () => { files++; });
+    await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+    await reveal(page);
+    await button(page, 'Salvesta pilt').click();
+    await expect(page.getByRole('dialog').getByText(/Hoia sõrme pildil/)).toBeVisible();
+    await expect(page.locator('[data-kept] img')).toHaveAttribute('src', /^data:image\/jpeg/);
+    expect(files).toBe(0);
+  });
+  test('who made the globe is told the same', async ({ page }) => {
+    await open(page);
+    await home(page);
+    await button(page, 'Jaga').click();
+    await button(page, 'Salvesta taustapilt').click();
+    await expect(page.getByText(/Hoia sõrme pildil/)).toBeVisible();
+  });
+});
+
+test('a sheet closes by a tap beside it, not by one on its edge', async ({ page }) => {
+  await open(page);
+  await button(page, 'Mis siin on päris?').click();
+  const sheet = page.getByRole('dialog');
+  // where it comes to rest
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const box = await sheet.boundingBox();
+  if (!box) throw new Error('no sheet');
+  await page.mouse.click(box.x + 6, box.y + 6);
+  await expect(sheet).toBeVisible();
+  await page.mouse.click(box.x + box.width / 2, box.y - 40);
+  await expect(sheet).toHaveCount(0);
+});
+
+test('an unknown address, a search that is down and a house without a shape each say so', async ({ page }) => {
+  await open(page);
+  await type(page, 'Tundmatu tänav');
+  await expect(page.locator('[data-found]')).toHaveText('Sellist aadressi ei leitud.');
+  await page.getByRole('combobox', { name: 'Aadress' }).fill('');
+  // no tile here has it
+  await button(page, 'Kihnu muuseum').click();
+  await expect(said(page)).toHaveText(/ei ole andmeid/);
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await page.unrouteAll();
+  await open(page, 'down');
+  await type(page, 'Männi tee 7');
+  await expect(page.locator('[data-found]')).toHaveText(/ei tööta/);
+});
+
+test('the random button brings some home of Estonia', async ({ page }) => {
+  await open(page);
+  await button(page, 'Näita suvalist maja').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('a random home that comes late does not replace the address chosen meanwhile', async ({ page }) => {
+  await open(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route(/gazetteer\?address=(?!199900001)\d{9}&/, async (r) => {
+    await held;
+    await r.fulfill({ json: { addresses: [at({ aadresstekst: 'Suvaline 1' })] }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await button(page, 'Näita suvalist maja').click();
+  await page.evaluate((hash) => { location.hash = hash; }, LINK);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  release();
+  await page.waitForTimeout(500);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('the picture stands there without the globe, which says so when it cannot be loaded', async ({ page }) => {
+  await page.route(/\/scene-[^/]+\.js$/, (r) => r.abort());
+  await open(page);
+  await expect(said(page)).toHaveText(/ei avanenud/);
+  expect(await globe(page).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+});
+
+test('the share sheet sends the link, and saves the globe as a picture of the screen\'s size', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page);
+  await home(page);
+  await button(page, 'Jaga').click();
+  const sheet = page.getByRole('dialog', { name: 'Jaga' });
+  await expect(button(page, 'Salvesta taustapilt')).toBeEnabled();
+  const [drawn, screen] = await sheet.locator('img').evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    return [[img.naturalWidth, img.naturalHeight], [window.screen.width, window.screen.height].map((n) => Math.round(n * devicePixelRatio))];
+  });
+  expect(drawn).toEqual(screen);
+  const saved = page.waitForEvent('download');
+  await button(page, 'Salvesta taustapilt').click();
+  expect((await saved).suggestedFilename()).toBe('lumekuul.jpg');
+
+  await button(page, 'Kopeeri link').click();
+  await expect(sheet.locator('[data-send] + [role=status]')).toHaveText('Link on kopeeritud. Kleebi see sõnumisse.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+
+  await sheet.getByRole('button', { name: 'Sulge' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(sheet.locator('img')).toHaveCount(0);
+  await expect(button(page, 'Raputa')).toBeVisible();
+});
+
+test('a sent house comes with a wish at the turn of the year, and on no other day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 20));
+  await open(page, 'ok', LINK);
+  await expect(page.getByText('Head vana aasta lõppu!')).toBeVisible();
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 0, 5));
+  await open(page, 'ok', LINK, true);
+  await expect(page.getByText('Head uut aastat!')).toBeVisible();
+  await page.clock.setFixedTime(new Date(2027, 1, 1));
+  await open(page, 'ok', LINK, true);
+  await expect(page.getByText('Sulle saadeti lumekuul')).toBeVisible();
+});
+
+test('a short link that does not open leaves the wish of the globe that is there', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 12));
+  await open(page, 'ok', LINK);
+  await expect(page.getByText('Head uut aastat!')).toBeVisible();
+  await expect(page.locator('[data-globe]')).toHaveAttribute('data-shown', /./);
+  await page.evaluate(() => { location.hash = '#1-katki'; });
+  await expect(said(page)).toHaveText(/poolik/);
+  await expect(page.getByText('Head uut aastat!')).toBeVisible();
+});
+
+test('what is done is counted by its name alone, and a reload is not', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  // a driven browser does not count
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); });
+  const counted: string[] = [];
+  await page.route('**/api/n/*', (r) => {
+    counted.push(`${new URL(r.request().url()).pathname.slice('/api/n/'.length)}${r.request().postData() ?? ''}`);
+    return r.fulfill({ status: 204 });
+  });
+  await open(page, 'ok', LINK);
+  await reveal(page);
+  await page.reload();
+  await button(page, 'Pane oma maja lumekuuli').click();
+  await page.getByRole('combobox', { name: 'Aadress' }).fill('Männi tee 7');
+  await page.getByRole('option').click();
+  await button(page, 'Jaga').click();
+  await button(page, 'Kopeeri link').click();
+  // the short link is not there in this test
+  await expect.poll(() => counted).toEqual(['visited', 'typed', 'after', 'sent', 'long']);
+  await page.reload();
+  await expect(button(page, 'Muuda')).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('/');
+  await expect.poll(() => counted).toEqual(['visited', 'typed', 'after', 'sent', 'long', 'opened']);
+  await page.reload();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  expect(counted).toHaveLength(6);
+  // a post's own link, as Facebook passes it on: it is counted once and is not in what is sent on
+  await page.goto('about:blank');
+  await page.goto(`/?facebook&fbclid=abc${LINK.slice(LINK.indexOf('#'))}`);
+  await expect.poll(() => counted.slice(6)).toEqual(['facebook', 'visited']);
+  expect(new URL(page.url()).search).toBe('');
+  await page.reload();
+  await expect(page.locator('[data-globe] canvas')).toBeVisible();
+  expect(counted).toHaveLength(8);
+  // without the mark by the site before it, which a reload keeps: here while the house is still on its way
+  await page.route('**/api/eelvaade/**', () => undefined);
+  await page.goto('about:blank');
+  await page.goto(`/${LINK.slice(LINK.indexOf('#'))}`, { referer: 'https://l.facebook.com/' });
+  await expect.poll(() => counted.slice(8)).toEqual(['viafacebook']);
+  await page.reload();
+  expect(await page.evaluate(() => document.referrer)).toBe('https://l.facebook.com/');
+  await expect(page.locator('[data-globe] canvas')).toBeVisible();
+  expect(counted).toHaveLength(9);
+});

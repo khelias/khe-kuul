@@ -1,0 +1,67 @@
+# khe-kuul
+
+Workspace-wide rules (push, review, docs, estate ADRs) are in [khe-workspace
+`AGENTS.md`](https://github.com/khelias/khe-workspace/blob/main/AGENTS.md).
+
+The snow globe, `kuul.khe.ee`: a public page that puts the building at any Estonian address in a
+snow globe. Its point is to bring people to khe.ee, so it links that.
+
+## Links that people have sent
+
+**They open the same house for ever.** Everything here gives way to that.
+
+- The link's `#` part (`web/src/globe/link.ts`) packs places in lists: `paints` in the copy,
+  `globe/styles.ts`, and `WINDOWS` in `@khelias/geo`'s `house/shape`. Those lists only grow at the
+  end, and the form is never changed.
+- `tests/globe-links.json` holds links that earlier versions made, and the snapshot of
+  `tests/globe-drawn.test.ts` what they draw. When one fails, the code is put right, never the
+  list or the snapshot. A release that adds something to the link adds links made by it.
+- Numbered fields after a dash carry the address as chosen, a name and a line of words
+  (`globe/words.ts`), the frames' colour, real trees, who is in the yard (`globe/company.ts`), more
+  doors and windows of their own kind (10 and 11). 7 to 9 are promised to the neighbourhood. A link
+  without a field means what it meant before the field: pale frames, invented trees, one snowman,
+  one door, equal windows. The words are anybody's text: only ever written as text, and shown as
+  the sender's.
+- A short link is `#1-` and a key ([ADR-001](docs/decisions/001-a-short-link-opens-a-locked-text.md)):
+  made while the "Jaga" sheet is open, and the long one goes when it is not ready, counted as
+  `long`. The maker's own address bar and shelf (`globe/shelf.ts`) keep the long one.
+- What an app adds after a link is cut off (`fromLink`), and a `#` written as `%23` is led back by
+  `web/static/tagasi.js`. The page has no `og:url`, and its canonical address goes as soon as there
+  is a house: a browser that shares those instead of the address bar would send an empty globe.
+
+## Deploy
+
+- `scripts/deploy.sh proov`, look at `kuul-proov.khe.ee`, then `scripts/deploy.sh live`, by hand
+  from a machine with the operator's wrangler login. It is the only way out: it tests the links
+  before and opens them on the site after. `proov` has a database of its own and stays out of search.
+- It prints the version that was there. The way back is `npx wrangler rollback <version> --env ""`,
+  never past the first version that reads short links (`84552e61-82a5-478c-b288-b0d901187659`).
+- `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,
+  since each opens a globe. `node scripts/links.mjs <site> <other site>` tells whether two sites serve
+  the same page.
+- `npm run -s counts` shows the sums of each step and where people came from (a post's own link is
+  `kuul.khe.ee/?reddit`; `globe/steps.ts`).
+- `pbpaste | node scripts/delete.mjs --yes` deletes what a short link opens, when somebody asks for
+  it: the link is a stranger's text and never goes on a command line.
+- `scripts/d1-restore-check.sh` proves that the database can be restored.
+
+## What is not plain from the code
+
+- The Worker binds public building shapes and its own D1, and keeps no log. Static files use no
+  quota; a new house takes one to five of the 100,000 requests a day that the account has free.
+- `web/static/_headers` is the content policy: a new data source goes there too.
+- The state's shapes close a carport or a porch down to the ground: `@khelias/geo`'s
+  `house/canopy` opens the part under a lower roof, else a tap does.
+- "Jaga" and "Salvesta pilt" save the globe as a wallpaper drawn in the visitor's own device. The
+  browsers inside Android apps and Facebook's save nothing (`globe/apps.ts`), so there the picture
+  is shown with what to do.
+- A sent house stays under the snow until it is shaken, in Facebook's apps only by a tap, since a
+  shaken phone opens their own form for faults (`shakenByApp`). Every load happens in that storm,
+  and `web/static/algus.js` decides before the first paint whom the page opens for.
+- From 30 December to 5 January a sent globe has fireworks and a wish, one's own the northern
+  lights (`globe/newyear.ts`).
+- A page that was left open loads the newer one when it is seen again (`globe/newer.ts`).
+- The box "Mis siin on päris?" asks the register about a sent house only when it is opened. When
+  khe-geo's tiles are refreshed, their date in the copy (`map`) changes with them.
+- `scripts/pictures.mjs` makes the page's pictures: run it when the globe looks different.
+- `bash scripts/check.sh` is the whole check; the commit gate and CI run it.

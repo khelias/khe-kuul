@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import {
+  alongEaves, chimneyOf, cornersOf, doorsOf, eavesOf, isSmall, nines, overhang, roofEdges, standing, storeyOf, wallsOf, windowKind, windowsOf, NO_CHANGES, USUAL, WINDOWS,
+  type Changes, type Fittings, type OnWall, type Segment,
+} from '@khelias/geo/house/shape';
+import type { Opened } from '@khelias/geo/house/canopy';
+import type { Kit } from './kit.ts';
+import { flat, many, wallGeometry, type Part } from '@khelias/geo/house/parts';
+import { PANES, paneFor } from './panes.ts';
+import { facing, type Door, type PlacedBuilding } from './place.ts';
+import { seeded } from '@khelias/geo/house/random';
+import { NO_FACTS, type HouseFacts } from '@khelias/geo/house/register';
+import { buildDoor, doorWidth } from './door.ts';
+import { DOORS, FRAMES, PAINTS, styleOf, WALLS, type Chosen, type Skin } from './styles.ts';
+
+/** Metres that one picture of a finish covers, across and up. */
+const REPEAT: Record<Skin, readonly [number, number]> = { wood: [3.2, 1.2], upright: [3.2, 2.4], log: [3.6, 1.35], brick: [2, 1.2], plaster: [4, 4], stone: [3, 3] };
+
+/** The snow on a roof: every face that is not steep, lifted, with a white rim along the outer edges. */
+function snowOnRoof(roofs: number[], edges: readonly Segment[], depth: number): { snow: number[]; rim: number[]; bend: number[]; steep: number[] } {
+  const snow: number[] = [];
+  const rim: number[] = [];
+  const bend: number[] = [];
+  const steep: number[] = [];
+  for (const t of nines(roofs)) {
+    const [ux, uy, uz, wx, wy, wz] = [t[3] - t[0], t[4] - t[1], t[5] - t[2], t[6] - t[0], t[7] - t[1], t[8] - t[2]];
+    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx] as const;
+    if (Math.abs(n[1]) / Math.hypot(...n) > 0.5) snow.push(...t.map((v, k) => (k % 3 === 1 ? v + depth : v)));
+    else steep.push(...t);
+  }
+  for (const [x1, y1, z1, x2, y2, z2] of edges) {
+    if (Math.abs(y2 - y1) > 1.7 * Math.hypot(x2 - x1, z2 - z1)) continue;
+    rim.push(x1, y1, z1, x2, y2, z2, x2, y2 + depth, z2, x1, y1, z1, x2, y2 + depth, z2, x1, y1 + depth, z1);
+    // lit as if it were round: it looks outward at its foot and up at its top
+    const len = Math.hypot(x2 - x1, z2 - z1) || 1;
+    let [nx, nz] = [(z2 - z1) / len, -(x2 - x1) / len];
+    if (nx * (x1 + x2) + nz * (z1 + z2) < 0) [nx, nz] = [-nx, -nz];
+    const [foot, top] = [[nx * 0.95, -0.3, nz * 0.95], [nx * 0.35, 0.94, nz * 0.35]] as const;
+    bend.push(...foot, ...foot, ...top, ...foot, ...top, ...top);
+  }
+  return { snow, rim, bend, steep };
+}
+
+const shine = new THREE.Color();
+
+export interface House {
+  group: THREE.Group;
+  /** its walls alone, for finding what a finger is on */
+  shell: THREE.Mesh | null;
+  fittings: Fittings;
+  /** what its walls, windows and door are, chosen by hand or not */
+  style: Chosen;
+  /** the chimney's mouth in the scene's metres, where smoke comes out */
+  smoke: [number, number, number] | null;
+  door: Door | null;
+  paint(color: string): void;
+  /** Draws a line round one of its doors, 0 the front door; round none with null. */
+  mark(which: number | null): void;
+  /** Lights the windows one after another as `k` goes from 0 to 1. */
+  light(k: number): void;
+}
+
+/** `chosen` is the one the globe is about: only it has doors, a chimney, icicles and lights. */
+export function buildHouse(
+  p: PlacedBuilding, facts: HouseFacts, color: string, kit: Kit, chosen = true, changes: Changes = NO_CHANGES,
+  opened: Opened = { building: p.building, posts: [], beams: [] },
+): House {
+  const { building: b, posts, beams } = opened;
+  const { keep } = kit;
+  const group = new THREE.Group();
+  group.position.set(p.x, 0, p.z);
+  group.rotation.y = p.turn;
+  const [ct, st] = [Math.cos(p.turn), Math.sin(p.turn)];
+  const toScene = (x: number, z: number) => [p.x + x * ct + z * st, p.z - x * st + z * ct] as const;
+
+  const solid = (g: THREE.BufferGeometry, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(keep(g), mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const put = (geom: THREE.BufferGeometry, mat: THREE.Material, parts: readonly Part[], shadow = false) => many(group, keep, geom, mat, parts, shadow);
+  /** A part on a wall: `out` metres out of it, `aside` to the right, `up` from the spot. */
+  const on = (w: OnWall, size: Part['size'], out: number, up = 0, aside = 0): Part => ({
+    at: [w.x + w.nx * out + w.nz * aside, w.y + up, w.z + w.nz * out - w.nx * aside],
+    size,
+    turn: Math.atan2(w.nx, w.nz),
+  });
+
+  const small = isSmall(b);
+  const style = styleOf(b, facts, changes.style);
+  const finish = WALLS[style.wall] ?? 'wood';
+  const frame = kit.paint(FRAMES[style.frame] ?? FRAMES[0]);
+  const wallMat = keep(
+    new THREE.MeshStandardMaterial({ color, map: kit.finish(finish), envMapIntensity: 0.6, roughness: 0.92, side: THREE.DoubleSide }),
+  );
+  const shell = solid(wallGeometry(b.walls, REPEAT[finish]), wallMat);
+  if (b.sokkel.length > 0) solid(flat(b.sokkel), kit.edge);
+  // what closes the gap under a roof drawn from the register's outline
+  if (b.fascia.length > 0) solid(flat(b.fascia), kit.edge);
+  // the tiles' sloped roofs already reach out over the walls, the level ones and the register's outline hardly do
+  const ends = roofEdges(b.roofs);
+  const hang = overhang(b.roofs, ends, 0.05, 0.3);
+  const roofs = [...b.roofs, ...hang.tris];
+  const { edges } = hang;
+  const rims = [...edges, ...ends];
+  const depth = small ? 0.24 : 0.35;
+  const { snow, rim, bend, steep } = snowOnRoof(roofs, rims, depth);
+  if (snow.length > 0) solid(flat(snow), kit.snow);
+  if (rim.length > 0) {
+    const g = flat(rim);
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(bend, 3));
+    solid(g, kit.snow);
+  }
+  // the boards under the snow, seen from below
+  solid(flat(roofs.map((v, i) => (i % 3 === 1 ? v - 0.05 : v))), kit.boards);
+  if (steep.length > 0) solid(flat(steep), kit.steep);
+
+  const walls = wallsOf(b);
+  // the front door first
+  const looks = [{ kind: style.door, paint: style.paint }, ...changes.doors].map((d) => ({ kind: DOORS[d.kind] ?? 'panel', paint: PAINTS[d.paint] ?? PAINTS[0] }));
+  const doors = chosen ? doorsOf(walls, changes, ...facing(p.turn), looks.map((l) => doorWidth(l.kind))) : [];
+  // a link may have no front door that fits: then the next one has the path
+  const [door, ...more] = standing(doors);
+  // the windows stay where the house's year puts them, also when they are of another kind
+  const kind = { ...(WINDOWS[style.panes] ?? USUAL), step: windowKind(facts.year).step };
+  const was = b === p.building ? walls : wallsOf(p.building);
+  const storey = storeyOf(eavesOf(was), facts.floors);
+  const windows = windowsOf(b, walls, storey, standing(doors), kind, changes, was);
+  // the glass, a little smaller than the window that the wall has room for; what is seen in it stands in its
+  // widest light, and a narrow one beside that has a curtain
+  const [glassW, glassH] = [kind.width - 0.13, kind.height - 0.15];
+  const split = kind.posts.length === 1 && kind.posts[0] ? (kind.posts[0] + 0.5) * glassW : glassW;
+  const main = (w: OnWall) => on(w, [split, glassH, 0.05], 0.08, 0, (split - glassW) / 2);
+  const lit = windows.filter((w) => w.lit);
+  put(kit.box, frame, windows.flatMap((w) => [
+    on(w, [glassW + 0.28, glassH + 0.3, 0.1], 0.03),
+    ...kind.posts.map((k) => on(w, [0.07, glassH, 0.1], 0.08, 0, k * glassW)),
+    ...kind.rails.map((k) => on(w, [glassW, 0.07, 0.1], 0.08, k * glassH)),
+  ]));
+  put(kit.box, kit.dark, windows.filter((w) => !w.lit).map((w) => on(w, [glassW, glassH, 0.05], 0.08)));
+  // every lit window comes on by itself: its picture, its glow and its light on the snow together
+  const lamps = lit.map((w) => {
+    // by its own place, so that a window taken away leaves the others as they are
+    const own = seeded(`light ${b.etak} ${[w.x, w.y, w.z].map((v) => v.toFixed(1)).join(' ')}`);
+    return { w, pane: chosen ? paneFor(own()) : ('curtains'), at: own() };
+  });
+  let shining = -1;
+  const switches: { mesh: THREE.InstancedMesh; at: number[] }[] = [];
+  const lamplight = (geom: THREE.BufferGeometry, mat: THREE.Material, some: readonly { at: number }[], parts: readonly Part[]) => {
+    const mesh = put(geom, mat, parts);
+    if (mesh) switches.push({ mesh, at: some.map((l) => l.at) });
+  };
+  for (const seen of PANES) {
+    const some = lamps.filter((l) => l.pane === seen);
+    lamplight(kit.box, kit.pane(seen), some, some.map(({ w }) => main(w)));
+  }
+  if (split < glassW) lamplight(kit.box, kit.pane('curtains'), lamps, lamps.map(({ w }) => on(w, [glassW - split, glassH, 0.05], 0.08, 0, split / 2)));
+  put(kit.box, kit.snow, windows.map((w) => on(w, [glassW + 0.38, 0.13, 0.26], 0.13, -glassH / 2 - 0.17)));
+  lamplight(kit.square, kit.glow, lamps, lamps.map(({ w }) => on(w, [4.2, 4.2, 1], 0.3)));
+  const onGround = lamps.filter(({ w }) => w.ground);
+  lamplight(
+    kit.square, kit.pool, onGround,
+    onGround.map(({ w }) => ({ at: [w.x + w.nx * 1.7, 0.16, w.z + w.nz * 1.7], size: [5.4, 5.4, 1], tip: -Math.PI / 2 })),
+  );
+  if (finish === 'wood' || finish === 'upright') {
+    put(kit.box, frame, cornersOf(walls).map((c) => on(c, [0.2, c.height, 0.08], 0.03, c.height / 2)), true);
+  }
+
+  // what holds a roof that has no walls under it
+  put(kit.box, frame, posts.map(([x, y, z]) => ({ at: [x, y / 2, z], size: [0.16, y, 0.16] })), true);
+  put(kit.box, frame, beams.map(({ a, b: e, nx, nz, length }) => ({
+    at: [(a[0] + e[0]) / 2 - nx * 0.1, (a[1] + e[1]) / 2 - 0.16, (a[2] + e[2]) / 2 - nz * 0.1], size: [Math.hypot(length, e[1] - a[1]), 0.3, 0.12],
+    turn: Math.atan2(nx, nz), lean: Math.atan2(e[1] - a[1], length),
+  })), true);
+
+  if (chosen && small) {
+    const random = seeded(`ice ${b.etak}`);
+    put(
+      kit.cone, kit.ice,
+      alongEaves(edges, 0.42).filter(() => random() < 0.55).map(([x, y, z]) => {
+        const len = 0.18 + 0.5 * random() ** 2;
+        return { at: [x, y - 0.16 - len / 2, z], size: [0.05, len, 0.05], tip: Math.PI };
+      }),
+    );
+    put(kit.bead, kit.bulb, alongEaves(edges, 0.95).map(([x, y, z]) => ({ at: [x, y - 0.1, z], size: [0.085, 0.085, 0.085] })));
+  }
+
+  doors.forEach((d, i) => {
+    const look = looks[i];
+    // a new door had a dark surround before frames had a colour, and has it still beside the first one
+    if (!d || !look) return;
+    buildDoor(d, look.kind, look.paint, look.kind === 'modern' && style.frame === 0 ? kit.edge : frame, kit, put, on, i === 0);
+    if (i > 0 || look.kind === 'modern') return;
+    const wreath = new THREE.Mesh(keep(new THREE.TorusGeometry(0.2, 0.065, 8, 20)), kit.green);
+    wreath.position.set(d.x + d.nx * 0.2, 1.38, d.z + d.nz * 0.2);
+    wreath.rotation.y = Math.atan2(d.nx, d.nz);
+    group.add(wreath);
+  });
+
+  const chimney = chosen ? chimneyOf(b, facts) : null;
+  if (chimney) {
+    const [x, y, z] = chimney;
+    if (style.chimney === 'pipe') {
+      put(kit.box, kit.steel, [{ at: [x, y, z], size: [0.34, 2, 0.34] }, { at: [x, y + 1.08, z], size: [0.56, 0.06, 0.56] }], true);
+      put(kit.box, kit.snow, [{ at: [x, y + 1.15, z], size: [0.5, 0.1, 0.5] }], true);
+    } else {
+      put(kit.box, style.chimney === 'white' ? kit.white : kit.brick, [{ at: [x, y, z], size: [0.75, 2.2, 0.75] }], true);
+      // a course of brick stands out under its top
+      put(kit.box, kit.brick, [{ at: [x, y + 0.92, z], size: [0.88, 0.16, 0.88] }], true);
+      put(kit.box, kit.snow, [{ at: [x, y + 1.17, z], size: [0.9, 0.18, 0.9] }], true);
+    }
+  }
+
+  const seen = (d: OnWall): Door => {
+    const [x, z] = toScene(d.x, d.z);
+    return { x, z, nx: d.nx * ct + d.nz * st, nz: -d.nx * st + d.nz * ct };
+  };
+  const lines = new Map<number, THREE.InstancedMesh | null>();
+  const [mouthX, mouthZ] = chimney ? toScene(chimney[0], chimney[2]) : [0, 0];
+  return {
+    group,
+    shell,
+    fittings: { walls, doors, windows, storey, kind },
+    style,
+    smoke: chimney && [mouthX, chimney[1] + 1.3, mouthZ],
+    door: door ? { ...seen(door), others: more.map(seen) } : null,
+    mark(which) {
+      for (const [i, line] of lines) if (line) line.visible = i === which;
+      const d = which === null ? null : doors[which];
+      if (which === null || !d || lines.has(which)) return;
+      const [w, h, thick] = [d.width + 0.62, 2.62, 0.09];
+      lines.set(which, put(kit.box, kit.mark, [
+        on(d, [w, thick, thick], 0.2, h), on(d, [w, thick, thick], 0.2, 0.3),
+        on(d, [thick, h - 0.3, thick], 0.2, (h + 0.3) / 2, w / 2), on(d, [thick, h - 0.3, thick], 0.2, (h + 0.3) / 2, -w / 2),
+      ]));
+    },
+    light(k) {
+      if (k === shining) return;
+      shining = k;
+      for (const { mesh, at } of switches) {
+        at.forEach((start, i) => { mesh.setColorAt(i, shine.setScalar(Math.min(1, Math.max(0, (k * 1.12 - start) / 0.12)) * 0.93 + 0.07)); });
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    },
+    paint(next) {
+      wallMat.color.set(next);
+    },
+  };
+}
+
+/** Quiet colours, so that the chosen one stands out. */
+const NEIGHBOURS = ['#cdbda9', '#b9b4ab', '#c9b48f', '#a9a49f', '#b8a291'];
+
+/** A neighbour: the same house without what only the chosen one gets. */
+export function buildNeighbour(p: PlacedBuilding, kit: Kit): THREE.Group {
+  const color = NEIGHBOURS[Math.floor(seeded(`neighbour ${p.building.etak}`)() * NEIGHBOURS.length)] ?? '#cdbda9';
+  return buildHouse(p, NO_FACTS, color, kit, false).group;
+}

@@ -1,0 +1,1325 @@
+import { colours, lumekuul as t, paints, places, timber } from '../../content/copy/lumekuul.ts';
+import { anyHome } from '../globe/anywhere.ts';
+import { savesNothing } from '../globe/apps.ts';
+import { drawBare } from '../globe/bare.ts';
+import { MOST_MEN, OWN, USUAL_YARD, type Own, type Yard } from '../globe/company.ts';
+import { count } from '../globe/count.ts';
+import { placeOf } from '../globe/steps.ts';
+import type { Letter } from '../globe/letter.ts';
+import { bare, fromLink, MOST_DOORS, toLink, type Kept } from '../globe/link.ts';
+import { shakenByApp, watchPhone } from '../globe/motion.ts';
+import { newYear } from '../globe/newyear.ts';
+import { glassRadius, sideOf } from '../globe/place.ts';
+import { forget, globes, remember } from '../globe/shelf.ts';
+import { isShort, lengthen, shorten } from '../globe/short.ts';
+import { fetchMap, readTrees } from '../globe/trees.ts';
+import type { Words } from '../globe/words.ts';
+import { watchForNewer } from '../globe/newer.ts';
+import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, pinned, removeDoor, toggleOpen, toggleWindow } from '../globe/repair.ts';
+import type { Stage, Touch } from '../globe/scene.ts';
+import { seeded } from '@khelias/geo/house/random';
+import { readAreas, readFacts, readRecord, type HouseFacts } from '@khelias/geo/house/register';
+import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias/geo/house/shape';
+import { extractFacts, fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
+import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
+import { buildLod1Fallback } from '@khelias/geo/state/lod1';
+import { EDGE_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding } from '@khelias/geo/state/select';
+import type { AddressPick, TileBuilding } from '@khelias/geo/state/types';
+
+function need<T extends Element>(selector: string): T {
+  const el = document.querySelector<T>(selector);
+  if (!el) throw new Error(`lumekuul: no ${selector}`);
+  return el;
+}
+const all = <T extends HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
+const tapped = (selector: string, what: (b: HTMLButtonElement) => void) => {
+  all<HTMLButtonElement>(selector).forEach((b) => { b.addEventListener('click', () => { what(b); }); });
+};
+
+const page = need<HTMLElement>('main');
+const host = need<HTMLElement>('[data-globe]');
+const status = need<HTMLElement>('[data-status]');
+const said = need<HTMLElement>('[data-said]');
+const found = need<HTMLElement>('[data-found]');
+const form = need<HTMLFormElement>('[data-form]');
+const input = need<HTMLInputElement>('[data-address]');
+const list = need<HTMLUListElement>('[data-list]');
+const examples = need<HTMLElement>('[data-places]');
+const search = need<HTMLDialogElement>('[data-dialog="search"]');
+const about = need<HTMLDialogElement>('[data-dialog="about"]');
+const sheet = need<HTMLDialogElement>('[data-dialog="share"]');
+const framed = need<HTMLElement>('[data-screen]');
+const save = need<HTMLButtonElement>('[data-save]');
+const given = need<HTMLElement>('[data-given]');
+/** what became of the link, under its button until the sheet is opened again */
+const wentTo = need<HTMLElement>('[data-went]');
+const keeping = need<HTMLDialogElement>('[data-dialog="keep"]');
+const kept = need<HTMLElement>('[data-kept]');
+const keepNow = need<HTMLButtonElement>('[data-keep-now]');
+const keepSaid = need<HTMLElement>('[data-keep-said]');
+
+const card = need<HTMLElement>('[data-card]');
+const cardWords = need<HTMLElement>('[data-words]');
+const cardFrom = need<HTMLElement>('[data-from]');
+const ask = need<HTMLElement>('[data-ask]');
+const other = need<HTMLButtonElement>('[data-other]');
+const by = need<HTMLInputElement>('[data-by]');
+const note = need<HTMLInputElement>('[data-note]');
+const shareName = need<HTMLElement>('[data-share-name]');
+const sendName = need<HTMLElement>('[data-send-name]');
+/** The wish of this very moment: a page may stay open over midnight. */
+function greeting(): string {
+  const side = newYear(new Date());
+  return side ? t.greetings[side] : '';
+}
+
+/** What the page is doing: waiting for an address, fetching a house, keeping one that somebody sent under the snow until it is
+ * shaken, showing it or one of the person's own choice, or letting it be put right. */
+type State = 'empty' | 'busy' | 'sent' | 'shown' | 'visit' | 'edit';
+let state: State = 'empty';
+/** The words of a sent house that is on its way, or never came. */
+let coming: Words | null = null;
+/** They are still locked: a short link says nothing of them before it is opened. */
+let unread = false;
+/** What the sender of the house says, as long as it is the sender's. */
+const letter = () => coming ?? (shown && whose === 'sent' ? (shown.words ?? {}) : null);
+
+function showLetter(): void {
+  const theirs = letter();
+  if (theirs) {
+    // in quotation marks: a stranger's words are not the page's
+    cardWords.textContent = theirs.words ? `„${theirs.words}“` : unread ? '' : greeting();
+    cardWords.classList.toggle('long', cardWords.textContent.length > 40);
+    cardFrom.textContent = theirs.from ?? '';
+  }
+  card.hidden = !theirs;
+}
+function turnTo(next: State): void {
+  state = page.dataset.state = next;
+  all('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== next; });
+  showLetter();
+  shareName.textContent = whose === 'mended' ? t.back : t.share;
+  // what algus.js set until now
+  delete document.documentElement.dataset.opens;
+  delete document.documentElement.dataset.worded;
+  globe?.near(next === 'edit');
+  if (next !== 'edit') globe?.mark(null);
+  askColours(null);
+}
+
+/** What the register does not know and a house is known by: the colour of its walls and then of its frames. They are asked once,
+ * when the snow is down. */
+type Asked = 'walls' | 'frames' | 'yard';
+const ASKED: readonly Asked[] = ['walls', 'frames', 'yard'];
+let asking: Asked | null = null;
+const ASK_MS = 4500;
+let unasked = false;
+let soon = 0;
+function askColours(what: Asked | null): void {
+  clearTimeout(soon);
+  asking = what;
+  ask.hidden = !what;
+  if (what) need<HTMLElement>('[data-asked]').textContent = { walls: t.askWalls, frames: t.askFrames, yard: t.askYard }[what];
+  all('[data-asks]').forEach((row) => { row.hidden = row.dataset.asks !== what; });
+}
+tapped('[data-fits]', () => {
+  const next = asking && ASKED[ASKED.indexOf(asking) + 1];
+  askColours(next === 'yard' && !globe?.roomy() ? null : (next ?? null));
+});
+
+const passing = new Map<HTMLElement, number>();
+/** Says something that has passed in a few seconds. */
+function say(where: HTMLElement, text: string, ms = 4000): void {
+  clearTimeout(passing.get(where));
+  where.textContent = text;
+  passing.set(where, window.setTimeout(() => { where.textContent = ''; }, ms));
+}
+function tell(text: string): void {
+  clearTimeout(passing.get(status));
+  status.textContent = text;
+}
+
+// ---- the globe ----
+
+let globe: Stage | null = null;
+let shown: Kept | null = null;
+/** the wait before what is written goes into the link */
+let writing = 0;
+/** Whose the house in the globe is: the sender's of the link that opened the page, chosen here, or a sent one put right here, which
+ * goes back to its sender. */
+type Whose = 'sent' | 'mine' | 'mended';
+let whose: Whose = 'mine';
+/** The short link that it came by. */
+let cameBy: string | null = null;
+/** The buildings at the address of the house that is there, itself first and then the likeliest. */
+let rivals: readonly AddressPick[] = [];
+
+/** Whether somebody has made the house in the globe theirs, by its address or by putting it right, and not only looked at it. */
+let made = false;
+
+/** Where the page comes to rest when nothing is being fetched. */
+const rest = (): State => (!shown ? 'empty' : whose === 'sent' ? 'visit' : 'shown');
+
+const stage = import('../globe/scene.ts').then((scene) => {
+  globe = scene.openStage(host);
+  if (!globe) tell(t.noWebgl);
+  // it begins in a storm: a house that is on its way comes out of it, or the clearing that waits for one
+  else if (state === 'empty') globe.clear(t.plate);
+  else globe.storm(state === 'sent' ? t.who : '');
+  return globe;
+});
+stage.catch(() => { tell(t.failed); });
+
+/** What a reload finds of whose the house is, and whether it is still under the snow. */
+const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null });
+const nameOnShelf = ({ code, x, y }: Kept) => code || `${String(x)} ${String(y)}`;
+function keep(change: Partial<Kept>): void {
+  if (!shown) return;
+  shown = { ...shown, ...change };
+  const link = toLink(shown, paints);
+  // what came by a short link is passed on by it for as long as it is what came
+  history.replaceState(standing(), '', whose === 'sent' && cameBy ? `#${cameBy}` : link);
+  // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
+  document.querySelector('link[rel="canonical"]')?.remove();
+  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.address ?? t.nameless, link });
+}
+
+/** The kinds that can be chosen, as their buttons and a house's style name them. */
+const KINDS = ['wall', 'panes', 'door', 'paint', 'frame'] as const;
+/** The door that the panel puts right, 0 the front door. */
+let picked = 0;
+/** What it is like, and so the next one that is put there. */
+function pickedLook(): Pick<MoreDoor, 'kind' | 'paint'> {
+  const own = shown?.changes.doors[picked - 1];
+  const style = globe?.style();
+  return { kind: own?.kind ?? style?.door ?? 0, paint: own?.paint ?? style?.paint ?? 0 };
+}
+/** Marks what the house has. */
+function showStyle(): void {
+  const style = globe?.style();
+  if (!style || !shown) return;
+  const press = (what: string, value: string) => {
+    all(`[data-${what}]`).forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset[what] === value)); });
+  };
+  press('colour', shown.color);
+  const { kind: door, paint } = pickedLook();
+  for (const kind of KINDS) press(kind, String({ ...style, door, paint }[kind]));
+  showDoors();
+  const yard = shown.yard ?? USUAL_YARD;
+  for (const what of OWN) all(`[data-own="${what}"]`).forEach((b) => { b.setAttribute('aria-pressed', String(yard[what])); });
+  all('[data-men]').forEach((b) => { b.setAttribute('aria-label', `${t.men}: ${String(globe?.men() ?? 0)}`); });
+  all('[data-count]').forEach((b) => { b.textContent = String(globe?.men() ?? 0); });
+}
+/** Which door is being put right, and what can be done with it. */
+function showDoors(): void {
+  const fittings = globe?.fittings();
+  const count = fittings ? doorCount(fittings) : 0;
+  need<HTMLElement>('[data-less-door]').hidden = count < 2;
+  need<HTMLElement>('[data-door-hint]').textContent = count < 2 ? t.doorHint : t.doorsHint;
+  // with one door there is nothing to tell apart
+  globe?.mark(state === 'edit' && part === 'door' && count > 1 ? picked : null);
+}
+/** The front door, or the next one on a house that has no room for it. */
+const firstDoor = () => Math.max(0, globe?.fittings()?.doors.findIndex((d) => d !== null) ?? 0);
+function pickDoor(which = firstDoor()): void {
+  picked = which;
+  showStyle();
+}
+/** Who puts a house right has the right one. */
+function accept(): void {
+  made = true;
+  rivals = [];
+  other.hidden = true;
+}
+/** The house as somebody puts it right. */
+function change(changes: Kept['changes']): void {
+  accept();
+  const before = globe?.lacking() ?? [];
+  globe?.change(changes);
+  const fittings = globe?.fittings();
+  keep({ changes: fittings ? pinned(fittings, changes) : changes });
+  // the path to a door that was moved may take somebody's place
+  if (globe?.lacking().some((what) => !before.includes(what))) crowded();
+  showStyle();
+}
+tapped('[data-colour]', (b) => {
+  const color = b.dataset.colour ?? '';
+  accept();
+  globe?.paint(color);
+  keep({ color });
+  showStyle();
+});
+for (const kind of KINDS) {
+  tapped(`[data-${kind}]`, (b) => {
+    if (!shown) return;
+    const value = Number(b.dataset[kind]);
+    const look = kind === 'door' ? { kind: value } : kind === 'paint' ? { paint: value } : null;
+    const beside = picked > 0 && look;
+    change(beside ? editDoor(shown.changes, picked, beside) : { ...shown.changes, style: { ...shown.changes.style, [kind]: value } });
+  });
+}
+
+/** Who and what is in the yard. */
+function furnish(yard: Yard, added?: Own | 'men'): boolean {
+  if (!shown || !globe) return false;
+  accept();
+  const before = globe.lacking();
+  globe.yard(yard);
+  // neither what was added nor anything that stood there may be left out
+  if (added && globe.lacking().some((what) => what === added || !before.includes(what))) {
+    globe.yard(shown.yard ?? USUAL_YARD);
+    return false;
+  }
+  keep({ yard });
+  showStyle();
+  return true;
+}
+const crowded = () => { say(state === 'edit' ? said : status, t.noRoom); };
+tapped('[data-men]', () => {
+  const yard = shown?.yard ?? USUAL_YARD;
+  // those that are really there: a small yard may not have room for the usual one
+  const men = globe?.men() ?? 0;
+  // after the last one that there is room for it begins again
+  if (men < MOST_MEN && furnish({ ...yard, men: men + 1 }, 'men')) return;
+  furnish({ ...yard, men: 0 });
+  if (men === 0) crowded();
+});
+tapped('[data-own]', (b) => {
+  const what = OWN.find((k) => k === b.dataset.own);
+  const yard = shown?.yard ?? USUAL_YARD;
+  if (what && !furnish({ ...yard, [what]: !yard[what] }, yard[what] ? undefined : what)) crowded();
+});
+
+/** The register is quick or not waited for: without it the house gets what is usual. */
+const REGISTER_MS = 2500;
+/** and so are its trees */
+const TREES_MS = 3000;
+let load: AbortController | null = null;
+/** the lookup of the address of the house that is there */
+let plate: AbortController | null = null;
+/** settles when the plate has its address */
+let naming: Promise<unknown> = Promise.resolve();
+/** After this long the wait is the network's. */
+const SLOW_MS = 6000;
+/** and only after this is the house given up */
+const SHAPES_MS = 20_000;
+let late = 0;
+/** Begins to look for another house, in the place of any that is still being looked for; `sent` stays under the snow. */
+function begin(sent = false, words: Words | null = null, locked = false): AbortSignal {
+  load?.abort();
+  load = new AbortController();
+  coming = words;
+  unread = locked;
+  held?.over();
+  held = sent ? hold() : null;
+  turnTo(sent ? 'sent' : 'busy');
+  tell(sent ? shakeIt() : t.loading);
+  globe?.storm(sent ? t.who : '');
+  clearTimeout(late);
+  late = window.setTimeout(() => { tell(t.slow); }, SLOW_MS);
+  return load.signal;
+}
+/** Comes to rest, with what went wrong or nothing. */
+function settle(trouble: string): void {
+  clearTimeout(late);
+  // the address bar may still hold a link that did not open
+  keep({});
+  if (held && !trouble) {
+    coming = null;
+    tell(shakeIt());
+    held.ready();
+    return;
+  }
+  // a letter without its house still says who wrote
+  if (!trouble || shown) coming = null;
+  arrive(trouble);
+}
+/** The snow comes down. */
+function arrive(trouble = ''): void {
+  held?.over();
+  held = null;
+  keep({});
+  globe?.clear(t.plate);
+  turnTo(rest());
+  tell(state === 'visit' ? t.real : '');
+  // over a house that is there it passes
+  if (trouble && shown) say(status, trouble, 7000);
+  else if (trouble) tell(trouble);
+  tellHouse();
+  hint();
+  if (!unasked || state !== 'shown') return;
+  unasked = false;
+  soon = window.setTimeout(() => { askColours('walls'); }, ASK_MS);
+}
+
+// ---- a sent house under the snow ----
+
+/** Shakes count from here on: who opens a link moves the phone anyway. */
+const CALM_MS = 1500;
+/** Then the snow comes down by itself. */
+const PATIENCE_MS = 8000;
+interface Held {
+  /** the house is in the globe */
+  ready(): void;
+  /** a tap is about to shake it: it does not come out meanwhile */
+  touched(): void;
+  /** somebody shook it: by the button or a tap, or by the phone, which may be too early */
+  shaken(phone: boolean): void;
+  over(): void;
+}
+let held: Held | null = null;
+const inApp = shakenByApp(navigator.userAgent);
+const lost = savesNothing(navigator.userAgent);
+const shakeIt = () => (inApp ? t.whatTap : moves ? t.whatPhone : t.what);
+function hold(): Held {
+  let ready = false;
+  /** since when it could be shaken: the house is there and somebody sees it */
+  let since = Infinity;
+  let wanted = false;
+  let asking = false;
+  let timer = 0;
+  /** counts only while somebody can see it */
+  const patience = () => {
+    clearTimeout(timer);
+    since = Infinity;
+    if (!ready || document.hidden) return;
+    since = performance.now();
+    if (!asking) timer = window.setTimeout(() => { arrive(); }, CALM_MS + PATIENCE_MS);
+  };
+  document.addEventListener('visibilitychange', patience);
+  return {
+    ready() {
+      ready = true;
+      if (wanted) {
+        arrive();
+        return;
+      }
+      globe?.ready();
+      patience();
+    },
+    touched() {
+      asking = true;
+      clearTimeout(timer);
+    },
+    shaken(phone) {
+      if (!phone) asking = false;
+      if (ready && (!phone || performance.now() - since > CALM_MS)) arrive();
+      else wanted ||= !phone;
+    },
+    over() {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', patience);
+    },
+  };
+}
+
+/** A building that is known by its number and its middle. */
+const pickAt = (label: string, ehrCode: string, x: number, y: number): AddressPick => ({
+  fullAddress: label, shortAddress: label, ehrCode, adsOid: '', koodaadress: '', x, y,
+});
+
+/** The address of a building that a link gives only by its place. */
+async function nameOf(code: string, signal: AbortSignal): Promise<string> {
+  const known = places.find((p) => p.ehrCode === code)?.label;
+  if (known || !code) return known ?? t.nameless;
+  // asked twice: a phone that is busy drawing the house may let the first answer pass
+  const picks = (await searchAddresses(code, fetch, signal)) ?? (await searchAddresses(code, fetch, signal));
+  return picks?.find((p) => p.ehrCode === code)?.shortAddress ?? t.nameless;
+}
+
+/** The register's outline with a flat roof, for a house the state's 3D shapes do not have. */
+function fromRegister(pick: AddressPick, record: EhrBuildingPayload | null): TileBuilding | null {
+  const facts = record && extractFacts(record);
+  const m = facts && buildLod1Fallback(pick.shortAddress, facts);
+  if (!m) return null;
+  // its middle, as in the tiles; the address may point at its door
+  const middle = (i: 0 | 1) => {
+    const along = (facts.footprintRing ?? []).map((p) => p[i]);
+    return (Math.min(...along) + Math.max(...along)) / 2;
+  };
+  const { northDeg, roofFaces, size, walls, wallAo, sokkel, roofs, fascia, footprint } = m;
+  return {
+    etak: pick.ehrCode, ehr: pick.ehrCode, ads: pick.adsOid, tyyp: 10, als: '', x: middle(0), y: middle(1), h: m.height,
+    northDeg, roofFaces, size, walls, wallAo, sokkel, roofs, fascia, footprint,
+  };
+}
+
+/** The register does not know a house's colour, so each gets one that its walls may have, the same every time. */
+function ownColour(house: string, { finish, thatch, year }: HouseFacts): string {
+  // reed roofs sit on bare timber
+  if (thatch) return timber;
+  const [yellow, red, white, green, grey, brown, pale, dark] = colours;
+  // a new house is grey more often than yellow
+  const usual = (year ?? 0) >= 1992 ? [white, white, pale, pale, dark, brown] : [yellow, red, white, green, grey, brown];
+  const some = finish === 'brick' ? [red, red, white] : finish === 'stone' ? [grey, white] : finish === 'plaster' ? [yellow, yellow, white, white, pale] : usual;
+  return some[Math.floor(seeded(`colour ${house}`)() * some.length)]?.hex ?? timber;
+}
+
+interface Wish {
+  /** the buildings at one address, its home first */
+  picks: readonly AddressPick[];
+  /** looked up when it is not known */
+  label?: string;
+  /** what a link or a list knows of it already */
+  color?: string;
+  facts?: Kept['facts'];
+  changes?: Kept['changes'];
+  trees?: Kept['trees'];
+  yard?: Kept['yard'];
+  words?: Kept['words'];
+  /** how it was chosen, for the count */
+  way?: 'typed' | 'example' | 'random';
+  /** its address was written here, though this is not the first of its buildings that is shown */
+  typed?: boolean;
+  /** other buildings at the same address, when this is not the first of them that is shown */
+  rivals?: readonly AddressPick[];
+  /** the link was opened before on this very page of the browser's history, as after a reload */
+  again?: boolean;
+  /** nobody has seen it yet */
+  sealed?: boolean;
+  /** the short link that it came by */
+  short?: string;
+}
+
+/** Whether a sent house was looked at on this page and none has been made since. */
+let sentHere = false;
+function countShown(own: boolean, { way, again }: Pick<Wish, 'way' | 'again'>): void {
+  if (!own) {
+    if (!again) count('visited');
+    sentHere = true;
+  } else if (way) {
+    count(way);
+    if (sentHere) count('after');
+    sentHere = false;
+  }
+}
+
+/** Between two tries for the house of a link. */
+const RETRY_MS = 2500;
+/** The house of the link in the address bar did not come: it is asked for again when the network or the person is back. */
+let missed = false;
+function tryAgain(): void {
+  // not from under somebody who types an address
+  if (missed && !document.hidden && state === 'empty' && !document.querySelector('dialog[open]')) open();
+}
+window.addEventListener('online', tryAgain);
+document.addEventListener('visibilitychange', tryAgain);
+
+/** Shows the first of the wished buildings that has a shape. */
+function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' && wish.sealed, from === 'sent' ? (wish.words ?? {}) : null)): void {
+  const began = performance.now();
+  missed = false;
+  const attempt = (left: number): void => {
+    build(wish, signal, from).then(
+      (trouble) => {
+        if (signal.aborted) return;
+        // who opened a link has no other way to ask again
+        missed = trouble === t.busy && !wish.way && !shown;
+        if (missed && left > 0 && performance.now() - began < SHAPES_MS) setTimeout(() => { if (!signal.aborted) attempt(left - 1); }, RETRY_MS);
+        else settle(trouble);
+      },
+      () => { if (!signal.aborted) settle(t.failed); },
+    );
+  };
+  attempt(2);
+}
+
+/** Puts it into the globe; gives back what went wrong, or nothing. */
+async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, words: sent, way, typed = way === 'typed', rivals: same, again, short }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
+  const [first] = picks;
+  if (!first) return t.noAddress;
+  const recordOf = (code: string, ms?: number) => fetchBuildingData(code, fetch, signal, ms);
+  const asked = Promise.all([
+    fetchTileBuildings(first, fetch, signal, undefined, SHAPES_MS), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
+  ]);
+  const on = await stage;
+  if (!on) return t.noWebgl;
+  const [tiles, firstRecord] = await asked;
+  const near = tiles.buildings;
+  const place = ({ x, y }: { x: number; y: number }) => `${String(Math.round(x))} ${String(Math.round(y))}`;
+  // a link has the very middle of a building, which may have no number on the state's map
+  const there = picks.flatMap((pick) => {
+    const building = matchBuilding(near, pick) ?? near.find((b) => place(b) === place(pick));
+    return building ? [{ pick, building }] : [];
+  });
+  // an address has sheds too, and a hospital its gatehouse: the largest home, else the largest building
+  const rank = ({ pick, building: { size } }: (typeof there)[number]) => size[0] * size[2] + (isResidential(pick.adsOid) ? 1e6 : 0);
+  there.sort((a, b) => rank(b) - rank(a));
+  let main: TileBuilding | null = there[0]?.building ?? null;
+  const picked = there[0]?.pick ?? first;
+  // it may be in the part that did not come
+  if (!main && !tiles.whole) return t.busy;
+  // a new house: the register's outline before the nearest roof, which is a shed or a neighbour; only here is it waited for
+  let lookedUp = firstRecord;
+  let outlined = false;
+  if (!main && first.ehrCode) {
+    lookedUp ??= await recordOf(first.ehrCode);
+    // a link has a number only for a house that the register knew: silence is no reason to show its neighbour instead
+    if (!lookedUp && !way && !typed) return t.busy;
+    main = fromRegister(first, lookedUp);
+    outlined = !!main;
+  }
+  // the nearest building is not the one whose number is known
+  const own = !!main;
+  // the address in a link belongs to the building it was sent with, not to one that is only near
+  const words = main ? sent : sent && { ...sent, address: '' };
+  main ??= pickBuilding(near, first);
+  if (!main) return t.noShape;
+  // a big building's glass reaches further than the tiles asked for first
+  const reach = glassRadius(main);
+  const number = main.ehr || (own ? picked.ehrCode : '');
+  const label = chosen ?? (words?.address || undefined);
+  // the house does not wait for its address: that comes on the plate when it is found
+  const names = new AbortController();
+  const looked = label === undefined ? nameOf(number, names.signal) : null;
+  const [wide, record, map] = await Promise.all([
+    reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach) : tiles,
+    told || !number ? null : number === first.ehrCode ? firstRecord : number ? recordOf(number, REGISTER_MS) : null,
+    real ? fetchMap(main, reach, signal, TREES_MS) : null,
+  ]);
+  if (signal.aborted) {
+    names.abort();
+    return '';
+  }
+  // without its further neighbours if those do not come
+  const around = wide.whole ? wide.buildings : near;
+  const trees = map && readTrees(map.data, map.width, main, [main, ...around]);
+  const facts = told ?? readFacts(record);
+  const color = wanted ?? ownColour(main.ehr || main.etak, facts);
+  // only a house chosen here has a record: a sent one stays as it was sent
+  const changes = await on.show({ main, all: around, label: label ?? '', facts, color, changes: wished, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }) }, signal);
+  if (signal.aborted) {
+    names.abort();
+    return '';
+  }
+  // another house that is only looked for leaves this one its name
+  plate?.abort();
+  plate = names;
+  whose = from;
+  cameBy = short ?? null;
+  rivals = same ?? there.map(({ pick }) => pick);
+  other.hidden = rivals.length < 2;
+  // the link says no more than it has to: most houses are found by their middle alone
+  const [x, y] = [Math.round(main.x), Math.round(main.y)];
+  const by = pickBuilding(around, { ehrCode: '', adsOid: '', x, y });
+  const code = main.ehr && by?.ehr === main.ehr && by.etak === main.etak ? '' : number;
+  // the address as it was chosen: looked up by its building it may come out as another one of the same house
+  const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
+  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(together && { words: together }) };
+  known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };
+  tellHouse();
+  countShown(from !== 'sent', { way, again });
+  // one that is on the shelf already is kept up to date there
+  const name = nameOnShelf(shown);
+  made = typed || (from !== 'sent' && globes().some((g) => g.house === name));
+  unasked = typed || way === 'random';
+  showStyle();
+  const named = (name: string) => { host.dataset.shown = name; };
+  if (label !== undefined) named(label);
+  naming = Promise.resolve(looked).then((name) => {
+    if (name === null) return;
+    if (names.signal.aborted) return;
+    on.name(name);
+    named(name);
+    // a picture made before the plate had its address
+    if (sheet.open) void makePicture();
+  });
+  return '';
+}
+
+/** Opens the globe that a link describes; false when it describes none. */
+function open(): boolean {
+  const short = bare(location.hash);
+  const kept = isShort(short) ? null : fromLink(location.hash, paints);
+  if (!kept && !isShort(short)) return false;
+  for (const d of [search, about, sheet, keeping]) d.close();
+  clearTimeout(writing);
+  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean } | null;
+  const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
+  const how = { again: before !== null, sealed: !before || before.sealed === true };
+  const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how });
+  if (kept) show(wished(kept), from);
+  else void openShort(short, from, how.sealed, wished);
+  return true;
+}
+/** Fetches what a short link opens, in the storm that the house then comes out of. */
+async function openShort(short: string, from: Whose, sealed: boolean, wished: (kept: Kept) => Wish): Promise<void> {
+  const sent = from === 'sent';
+  const signal = begin(sent && sealed, sent ? {} : null, true);
+  const began = performance.now();
+  missed = false;
+  let answer = await lengthen(short, signal, SHAPES_MS);
+  for (let left = 2; answer === 'down' && left > 0 && !signal.aborted && performance.now() - began < SHAPES_MS; left--) {
+    await new Promise((done) => { setTimeout(done, RETRY_MS); });
+    if (!signal.aborted) answer = await lengthen(short, signal, SHAPES_MS);
+  }
+  if (signal.aborted) return;
+  // the globe that stays when this one does not open has its own words
+  if (shown) unread = false;
+  if (answer === 'down') {
+    missed = !shown;
+    settle(t.busy);
+    return;
+  }
+  const kept = answer === 'gone' ? null : fromLink(answer.text, paints);
+  if (!kept) {
+    coming = null;
+    settle(t.badLink);
+    return;
+  }
+  unread = false;
+  if (sent) coming = kept.words ?? {};
+  showLetter();
+  show({ ...wished(kept), short }, from, signal);
+}
+window.addEventListener('hashchange', () => { if (!open()) refuse(); });
+/** The link in the address bar is not a whole one of ours. */
+function refuse(): void {
+  if (shown) keep({});
+  else if (location.hash.length > 1) tell(t.badLink);
+}
+
+// ---- a page that was left open ----
+
+// A phone brings it back as it was, days later too. A newer one is loaded then: the address bar and the history keep the house. Not
+// from under somebody who types or puts the house right, nor while a house of their own is on its way.
+watchForNewer(document, window, fetch, () => state !== 'busy' && state !== 'edit' && !document.querySelector('dialog[open]'), () => { location.reload(); });
+
+// ---- the phone ----
+
+/** Whether the phone turned out to move, and whether anybody still has to be told what that is for. */
+let moves = false;
+let hinted = false;
+function hint(): void {
+  if (!moves || hinted || status.textContent || state !== 'shown') return;
+  hinted = true;
+  say(status, t.shakePhone);
+}
+
+const phone = inApp ? { ask: () => Promise.resolve() } : watchPhone(
+  ({ x, y }, dt) => { globe?.push(x, y, dt); },
+  (strength, { x, y }) => {
+    if (state === 'edit') return;
+    hinted = true;
+    globe?.shake(strength * 0.6, Math.sign(x), Math.sign(y));
+    shaken();
+    held?.shaken(true);
+  },
+  () => {
+    moves = true;
+    if (held && status.textContent === t.what) tell(t.whatPhone);
+    hint();
+  },
+);
+
+function shaken(): void {
+  host.dataset.shaken = String(Number(host.dataset.shaken ?? 0) + 1);
+}
+async function swing(): Promise<void> {
+  // an iPhone's own question comes first, or it would lie over what the shake is for
+  held?.touched();
+  await phone.ask();
+  held?.shaken(false);
+  if (!globe) return;
+  globe.swing();
+  shaken();
+}
+tapped('[data-shake]', () => { void swing(); });
+
+// ---- a tap on the globe: it is shaken, or the house is put right; a drag turns it ----
+
+let part = 'walls';
+/** What a tap on the house does in each part of the panel, and what is said where it cannot. */
+const repairs = new Map([['windows', { fix: toggleWindow, not: t.noWindow }], ['open', { fix: toggleOpen, not: t.noOpen }]]);
+function turnToPart(next: string): void {
+  part = next;
+  all('[data-tab]').forEach((o) => { o.setAttribute('aria-pressed', String(o.dataset.tab === part)); });
+  all('[data-part]').forEach((o) => { o.hidden = o.dataset.part !== part; });
+  said.textContent = '';
+  pickDoor();
+}
+tapped('[data-tab]', (b) => { turnToPart(b.dataset.tab ?? ''); });
+function putRight(): void {
+  // most houses have no lower roof to open
+  const none = !globe?.low().length;
+  need<HTMLElement>('[data-tab="open"]').hidden = none;
+  const flat = !globe?.roomy();
+  need<HTMLElement>('[data-tab="yard"]').hidden = flat;
+  if ((none && part === 'open') || (flat && part === 'yard')) turnToPart('walls');
+  turnTo('edit');
+  pickDoor();
+}
+tapped('[data-edit]', putRight);
+/** A sent house becomes the person's own to put right; its sender's words do not go on with it. */
+tapped('[data-adopt]', () => {
+  if (!shown) return;
+  whose = 'mended';
+  const address = shown.words?.address;
+  keep({ words: address ? { address } : {} });
+  tell('');
+  putRight();
+});
+tapped('[data-other]', () => {
+  const [now, next, ...others] = rivals;
+  if (!now || !next) return;
+  // the wrong one is not theirs
+  if (shown && made) forget(nameOnShelf(shown));
+  show({ picks: [next], label: next.shortAddress, rivals: [next, ...others, now], typed: made });
+});
+tapped('[data-done]', () => {
+  said.textContent = '';
+  turnTo('shown');
+  pickDoor();
+});
+
+tapped('[data-less-door]', () => {
+  const fittings = globe?.fittings();
+  const changes = shown && fittings && removeDoor(fittings, shown.changes, picked);
+  if (!changes) return;
+  said.textContent = '';
+  picked = 0;
+  change(changes);
+  pickDoor();
+});
+/** The house as a touch put it right, or why it could not. */
+function repaired(changes: Changes | null, not: string): void {
+  if (!changes) {
+    say(said, not);
+    return;
+  }
+  said.textContent = '';
+  change(changes);
+}
+/** A touch while the doors are put right, as with the windows: a bare wall gets one more. A door is picked by it, and one that is
+ * too near for another beside it comes to the touch. */
+function tapDoor(fittings: Fittings, now: Changes, spot: Touch | null): void {
+  const which = spot && doorUnderTouch(fittings, spot);
+  if (which !== null) {
+    said.textContent = '';
+    if (which !== picked) pickDoor(which);
+    return;
+  }
+  if (!spot?.wall) {
+    say(said, t.missed);
+    return;
+  }
+  const near = doorBeside(fittings, spot);
+  const changes = near === null ? addDoor(fittings, now, spot, pickedLook()) : moveDoor(fittings, now, spot, near);
+  // the last one, unless it became the front door
+  if (changes) picked = near ?? (changes.doors === now.doors ? 0 : changes.doors.length);
+  repaired(changes, near === null && doorCount(fittings) > MOST_DOORS ? t.enoughDoors : t.noDoor);
+}
+function tapHouse(x: number, y: number): void {
+  const fittings = globe?.fittings();
+  if (!globe || !fittings || !shown) return;
+  const spot = globe.touch(x, y);
+  if (part === 'door') {
+    tapDoor(fittings, shown.changes, spot);
+    return;
+  }
+  const repair = repairs.get(part);
+  if (!repair) return;
+  // a roof is touched to open what is under it, everything else is on a wall
+  if (!spot?.wall && part !== 'open') {
+    say(said, t.missed);
+    return;
+  }
+  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot), repair.not);
+}
+
+let down: { x: number; y: number; at: number } | null = null;
+host.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, at: e.timeStamp }; });
+host.addEventListener('click', (e) => {
+  if (!down || e.timeStamp - down.at > 500 || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) return;
+  if (!globe) {
+    // a sent one remembers the tap until it is there
+    if (held) void swing();
+    return;
+  }
+  if (state === 'edit') {
+    tapHouse(e.clientX, e.clientY);
+    return;
+  }
+  if (state === 'busy') return;
+  const on = globe.part(e.clientX, e.clientY);
+  if (on === 'plate' && state !== 'sent') openSearch();
+  else if (on) void swing();
+});
+
+// ---- the link ----
+
+/** Whether there is a sheet of the phone's own to offer it to, as there is none in Messenger. */
+const hasSheet = (what: ShareData) => matchMedia('(pointer: coarse)').matches && typeof navigator.canShare === 'function' && navigator.canShare(what);
+/** The globe's own link, and the short one for it once the server keeps it. */
+let ready: { link: string; short: string | null } | null = null;
+/** Has the short link made for what is in the globe now, before it is asked for: an iPhone copies only in the very moment of the tap. */
+function makeReady(): void {
+  if (!shown) return;
+  const link = toLink(shown, paints);
+  if (ready?.link === link) return;
+  const now = ready = { link, short: null as string | null };
+  void shorten(link).then((short) => {
+    now.short = short;
+    // the next time it is asked for it is tried again
+    if (!short && ready === now) ready = null;
+  });
+}
+
+/** Offers it to the phone's own sheet: taken, closed again, too long after the tap, or no sheet to offer it to. */
+async function offer(what: ShareData): Promise<'taken' | 'closed' | 'late' | 'none'> {
+  if (!hasSheet(what)) return 'none';
+  try {
+    await navigator.share(what);
+    return 'taken';
+  } catch (e) {
+    const why = e instanceof DOMException ? e.name : '';
+    return why === 'AbortError' ? 'closed' : why === 'NotAllowedError' ? 'late' : 'none';
+  }
+}
+
+/** Puts it on the clipboard, in an app's own browser that keeps the new way shut by the old one. */
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const field = Object.assign(document.createElement('textarea'), { value: text, readOnly: true, className: 'copied' });
+    const before = document.activeElement;
+    // in the open sheet: nothing outside it can be selected
+    sheet.append(field);
+    field.focus({ preventScroll: true });
+    // an iPhone selects no other way
+    field.setSelectionRange(0, text.length);
+    const copied = document.execCommand('copy');
+    field.remove();
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+    return copied;
+  }
+}
+
+tapped('[data-send]', () => {
+  if (!shown) return;
+  keep({});
+  const link = toLink(shown, paints);
+  const short = ready?.link === link ? ready.short : null;
+  const url = new URL(short ? `#${short}` : link, location.href).href;
+  const sent = () => {
+    count(whose === 'mended' ? 'back' : 'sent');
+    if (!short) count('long');
+  };
+  void offer({ title: t.shareText, url, text: [greeting(), t.sendText].filter(Boolean).join(' ') }).then(async (went) => {
+    if (went === 'taken') {
+      sent();
+      sendName.textContent = t.sendMore;
+      wentTo.textContent = '';
+    }
+    if (went === 'taken' || went === 'closed') return;
+    const copied = await copy(url);
+    // nothing has been sent yet
+    wentTo.textContent = copied ? t.copied : t.notCopied;
+    if (copied) sent();
+  });
+});
+/** What is written goes into the link; not at every letter, since a browser refuses an address bar that changes too often. */
+const write = () => {
+  if (shown) shown = { ...shown, words: { ...shown.words, from: by.value, words: note.value } };
+  // what was copied before is not this
+  wentTo.textContent = '';
+  clearTimeout(writing);
+  writing = window.setTimeout(() => {
+    keep({});
+    writing = window.setTimeout(makeReady, 400);
+  }, 400);
+};
+for (const field of [by, note]) {
+  field.addEventListener('input', write);
+  field.addEventListener('change', makeReady);
+  field.addEventListener('keydown', (e) => { if (e.key === 'Enter') field.blur(); });
+}
+
+// ---- the picture for a phone's or a computer's own screen ----
+
+/** An iPhone keeps a picture from its share sheet, where a download would end up among the files; Android's sheet cannot keep one. */
+const keepsFromSheet = CSS.supports('-webkit-touch-callout', 'none');
+let asked = 0;
+let wallpaper: Made | null = null;
+/** The screen's own pixels, a phone's always upright. */
+function screenSize(): [number, number] {
+  const sharp = Math.min(window.devicePixelRatio || 1, 3840 / Math.max(screen.width, screen.height));
+  const [w, h] = [screen.width, screen.height].map((n) => Math.round(n * sharp)) as [number, number];
+  return Math.min(screen.width, screen.height) < 600 ? [Math.min(w, h), Math.max(w, h)] : [w, h];
+}
+/** Lets the page show what was tapped before a drawing holds it up. */
+const painted = () => new Promise((done) => { requestAnimationFrame(() => { setTimeout(done, 0); }); });
+/** A picture that was made: its file, and an address for as long as it is shown. */
+interface Made { file: File; url: string }
+/** Makes one of the globe as it stands, with the sender's words if it is theirs; `where` shows it. */
+async function makeFile(where: HTMLElement, letter: Letter | null = null): Promise<Made | null> {
+  const [w, h] = screenSize();
+  where.style.aspectRatio = `${String(w)} / ${String(h)}`;
+  where.classList.toggle('across', w > h);
+  await painted();
+  const blob = await globe?.picture(w, h, letter);
+  if (!blob) return null;
+  // in an app's own browser a long press may not know what a blob is
+  const url = lost ? await new Promise<string>((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => { done(reader.result as string); };
+    reader.onerror = fail;
+    reader.readAsDataURL(blob);
+  }) : URL.createObjectURL(blob);
+  return { file: new File([blob], t.file, { type: blob.type }), url };
+}
+function showFile(where: HTMLElement, { url }: Made): void {
+  const img = new Image();
+  img.src = url;
+  img.alt = '';
+  where.replaceChildren(img);
+}
+/** Gives it to the phone or the computer: as `offer` says, or a download; none where neither can be done. */
+async function giveFile({ file, url }: Made): Promise<'taken' | 'closed' | 'late' | 'loaded' | 'none'> {
+  const went = keepsFromSheet ? await offer({ files: [file] }) : 'none';
+  if (went === 'closed' || went === 'late') return went;
+  if (went === 'none') {
+    if (lost) return 'none';
+    Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+  }
+  count('saved');
+  return went === 'taken' ? went : 'loaded';
+}
+
+function dropPicture(): void {
+  if (wallpaper) URL.revokeObjectURL(wallpaper.url);
+  wallpaper = null;
+  framed.replaceChildren();
+  save.disabled = true;
+}
+async function makePicture(): Promise<void> {
+  const turn = ++asked;
+  const made = await makeFile(framed).catch(() => null);
+  if (!sheet.open || turn !== asked) {
+    if (made) URL.revokeObjectURL(made.url);
+    return;
+  }
+  if (!made) {
+    given.textContent = t.noPicture;
+    return;
+  }
+  dropPicture();
+  wallpaper = made;
+  showFile(framed, made);
+  save.disabled = false;
+}
+tapped('[data-share]', () => {
+  given.textContent = wentTo.textContent = '';
+  sendName.textContent = hasSheet({ url: location.href }) ? t.send : t.copy;
+  by.value = shown?.words?.from ?? by.value;
+  note.value = shown?.words?.words ?? note.value;
+  note.placeholder = greeting() || t.wordsHint;
+  write();
+  makeReady();
+  sheet.showModal();
+  void makePicture();
+});
+sheet.addEventListener('close', dropPicture);
+save.addEventListener('click', () => {
+  if (!wallpaper) return;
+  void giveFile(wallpaper).then((went) => {
+    if (went !== 'closed') given.textContent = went === 'none' || went === 'late' ? t.keepHere : t.saveHint;
+  });
+});
+
+// who got a globe keeps its picture by one button; where that cannot be done the picture itself is shown, and what to do with it
+let keepsake: Made | null = null;
+const NAMED_MS = 1500;
+tapped('[data-keep]', (b) => {
+  b.disabled = true;
+  const words = letter() && { words: cardWords.textContent, from: cardFrom.textContent };
+  const house = known;
+  /** another globe may be on its way by the time this one's picture is there */
+  const still = () => state === 'visit' && known === house;
+  // the plate may still wait for its address
+  void Promise.race([naming, new Promise((done) => { setTimeout(done, NAMED_MS); })]).then(() => (still() ? makeFile(kept, words) : null)).catch(() => null).then(async (made) => {
+    b.disabled = false;
+    if (!still()) {
+      if (made) URL.revokeObjectURL(made.url);
+      return;
+    }
+    if (!made) {
+      say(status, t.noPicture);
+      return;
+    }
+    if (keepsake) URL.revokeObjectURL(keepsake.url);
+    keepsake = made;
+    const went = await giveFile(made);
+    // an iPhone's own sheet has said what became of it
+    if (went === 'loaded') say(status, t.kept);
+    if (went !== 'none' && went !== 'late') return;
+    showFile(kept, made);
+    // one that took too long to make has to be asked for by another tap
+    keepNow.hidden = went === 'none';
+    keepSaid.textContent = went === 'none' ? t.keepHere : '';
+    keeping.showModal();
+  });
+});
+keeping.addEventListener('close', () => {
+  if (keepsake) URL.revokeObjectURL(keepsake.url);
+  keepsake = null;
+  kept.replaceChildren();
+});
+keepNow.addEventListener('click', () => {
+  if (keepsake) void giveFile(keepsake).then((went) => { keepSaid.textContent = { loaded: t.kept, taken: '', closed: '', late: t.keepHere, none: t.keepHere }[went]; });
+});
+
+// ---- the sheets ----
+
+function openSearch(): void {
+  input.value = '';
+  closeList();
+  found.textContent = '';
+  showMine();
+  search.showModal();
+  input.focus();
+}
+tapped('[data-open]', (b) => {
+  if (b.dataset.open === 'search') openSearch();
+  else {
+    about.showModal();
+    tellHouse();
+  }
+});
+tapped('[data-close]', (b) => { b.closest('dialog')?.close(); });
+[search, about, sheet, keeping].forEach((d) => {
+  // a tap beside the sheet, not one that only ended there
+  const beside = (e: MouseEvent) => {
+    const { left, right, top, bottom } = d.getBoundingClientRect();
+    return e.target === d && (e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom);
+  };
+  let began = false;
+  d.addEventListener('pointerdown', (e) => { began = beside(e); });
+  d.addEventListener('click', (e) => { if (began && beside(e)) d.close(); });
+});
+search.addEventListener('close', () => { closeList(); });
+
+// ---- what is known of the house ----
+
+/** What the state says of the house in the globe. */
+interface Known {
+  main: TileBuilding;
+  /** its number in the register, or nothing */
+  number: string;
+  /** its shape is the register's outline, not the state's 3D map's */
+  outlined: boolean;
+  /** the height map shows some around it; null when that is not known */
+  trees: boolean | null;
+  /** the register's record; null as long as it is not asked for or does not answer */
+  record: EhrBuildingPayload | null;
+  /** it is on its way */
+  asking: boolean;
+}
+let known: Known | null = null;
+const metres = (m: number) => m.toLocaleString('et', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const drawing = need<HTMLCanvasElement>('[data-bare]');
+let drawn: { main: TileBuilding; quarter: number } | null = null;
+
+/** Fills in the box with what is known, once it is open; a house that is still under the snow is not told of. The register, which nobody
+ * asked for a sent house, is asked now. */
+function tellHouse(): void {
+  const house = state === 'sent' || state === 'busy' ? null : known;
+  need<HTMLElement>('[data-any]').hidden = !!house;
+  need<HTMLElement>('[data-house]').hidden = !house;
+  if (!house || !about.open) return;
+  const { main, number, outlined, trees, record } = house;
+  const write = (waits: boolean, down = false) => {
+    const recorded = readRecord(house.record);
+    const { year, floors, walls, roof, base } = recorded;
+    const [w, h, d] = main.size;
+    const said: Record<keyof typeof t.facts, string | null> = {
+      year: year ? String(year) : null, floors: floors ? String(floors) : null, walls, roof, base: base ? `${base.toLocaleString('et', { maximumFractionDigits: 0 })} m²` : null,
+      // the map does not have a house that is drawn from its outline
+      size: outlined ? null : `${metres(Math.max(w, d))} × ${metres(Math.min(w, d))} m`, height: outlined ? null : `${metres(h)} m`,
+      trees: trees === null ? null : trees ? t.someTrees : t.noTrees,
+    };
+    for (const [what, value] of Object.entries(said)) {
+      const at = need<HTMLElement>(`[data-fact="${what}"]`);
+      at.textContent = value ?? (waits && what in recorded ? '…' : t.unknown);
+      at.classList.toggle('unknown', !value);
+    }
+    need<HTMLElement>('[data-register]').textContent = down ? t.registerDown : '';
+  };
+  need<HTMLElement>('[data-shape]').textContent = outlined ? t.outline : t.bare;
+  // the side with the door, also where that was moved by hand
+  const quarter = sideOf(main, shown?.changes.door);
+  if (drawn?.main !== main || drawn.quarter !== quarter) {
+    const now = (drawn = { main, quarter });
+    const ctx = drawing.getContext('2d');
+    ctx?.clearRect(0, 0, drawing.width, drawing.height);
+    void painted().then(() => {
+      if (drawn === now) ctx?.putImageData(new ImageData(drawBare(main, quarter, drawing.width, drawing.height), drawing.width), 0, 0);
+    });
+  }
+  write(!record && !!number);
+  if (record || !number || house.asking) return;
+  house.asking = true;
+  void fetchBuildingData(number).then((answer) => {
+    Object.assign(house, { record: answer, asking: false });
+    if (known === house) write(false, !answer);
+  });
+}
+
+// ---- the globes made here before ----
+
+const mine = need<HTMLElement>('[data-mine]');
+/** Lists them where an address is asked for. */
+function showMine(): void {
+  const all = globes();
+  mine.hidden = need<HTMLElement>('[data-has-mine]').hidden = all.length === 0;
+  need<HTMLElement>('[data-made]').replaceChildren(...all.map(({ house, label, link }) => {
+    const [row, go, away] = [document.createElement('li'), document.createElement('button'), document.createElement('button')];
+    go.type = away.type = 'button';
+    go.textContent = label;
+    go.addEventListener('click', () => {
+      void phone.ask();
+      history.pushState({ mine: true, back: false, sealed: false }, '', link);
+      if (!open()) refuse();
+    });
+    away.className = 'cross';
+    away.textContent = '×';
+    away.setAttribute('aria-label', `${t.forget} ${label}`);
+    away.addEventListener('click', () => {
+      forget(house);
+      // the one in the globe does not come back by itself
+      if (shown && nameOnShelf(shown) === house) made = false;
+      showMine();
+      input.focus();
+    });
+    row.append(go, away);
+    return row;
+  }));
+}
+showMine();
+
+/** Every way to a new house goes through here, and is a tap: the moment an iPhone lets the page ask about movement. */
+function choose(wish: Wish): void {
+  void phone.ask();
+  search.close();
+  show(wish);
+}
+
+tapped('[data-place]', (b) => {
+  const p = places[Number(b.dataset.place)];
+  if (!p) return;
+  choose({ picks: [pickAt(p.label, p.ehrCode, p.x, p.y)], label: p.label, color: p.color, changes: { ...NO_CHANGES, style: p.style }, way: 'example' });
+});
+
+tapped('[data-random]', () => {
+  void phone.ask();
+  search.close();
+  const signal = begin();
+  void anyHome(fetch, signal).then((home) => {
+    if (signal.aborted) return;
+    if (home) show({ picks: [home], label: home.shortAddress, way: 'random' });
+    else settle(t.searchDown);
+  });
+});
+
+// ---- the address field ----
+
+/** One entry per address: its buildings, the home before the sheds as the search gives them. */
+let hits: AddressPick[][] = [];
+let active = -1;
+let typing: AbortController | null = null;
+let timer = 0;
+
+function closeList(): void {
+  typing?.abort();
+  clearTimeout(timer);
+  hits = [];
+  active = -1;
+  list.hidden = true;
+  examples.hidden = input.value !== '';
+  list.replaceChildren();
+  input.setAttribute('aria-expanded', 'false');
+  input.removeAttribute('aria-activedescendant');
+}
+
+function take(picks: AddressPick[] | undefined): void {
+  if (picks?.[0]) choose({ picks, label: picks[0].shortAddress, way: 'typed' });
+}
+
+function mark(i: number): void {
+  active = i;
+  [...list.children].forEach((li, k) => { li.setAttribute('aria-selected', String(k === i)); });
+  list.children[i]?.scrollIntoView({ block: 'nearest' });
+  if (i >= 0) input.setAttribute('aria-activedescendant', `aadress-${String(i)}`);
+  else input.removeAttribute('aria-activedescendant');
+}
+
+async function look(): Promise<void> {
+  // the one that the typing has put off
+  clearTimeout(timer);
+  typing?.abort();
+  const { signal } = (typing = new AbortController());
+  const picks = await searchAddresses(input.value, fetch, signal);
+  if (signal.aborted) return;
+  closeList();
+  if (!picks || picks.length === 0) {
+    found.textContent = !picks ? t.searchDown : input.value.trim().length < 3 ? '' : t.noAddress;
+    return;
+  }
+  found.textContent = '';
+  const groups = new Map<string, AddressPick[]>();
+  for (const p of picks) groups.set(p.fullAddress, [...(groups.get(p.fullAddress) ?? []), p]);
+  hits = [...groups.values()];
+  list.replaceChildren(
+    ...hits.map((group, i) => {
+      const li = document.createElement('li');
+      li.id = `aadress-${String(i)}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', 'false');
+      li.textContent = group[0]?.fullAddress ?? '';
+      li.addEventListener('click', () => { take(group); });
+      return li;
+    }),
+  );
+  list.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+}
+
+input.addEventListener('input', () => {
+  // what was found for the text before must not be taken for this one
+  closeList();
+  found.textContent = '';
+  timer = window.setTimeout(() => void look(), 250);
+});
+input.addEventListener('keydown', (e) => {
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length > 0) {
+    e.preventDefault();
+    mark((active + (e.key === 'ArrowDown' ? 1 : hits.length + (active < 0 ? 0 : -1))) % hits.length);
+  }
+});
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (hits.length > 0) {
+    take(hits[Math.max(0, active)]);
+    return;
+  }
+  void look().then(() => { take(hits[0]); });
+});
+
+// a reload keeps the site before it
+const fresh = performance.getEntriesByType('navigation').every((n) => (n as PerformanceNavigationTiming).type === 'navigate');
+const place = fresh && history.state === null && placeOf(location.search, document.referrer);
+if (place) count(place);
+// the mark goes on with no link
+if (location.search) history.replaceState(history.state, '', location.pathname + location.hash);
+if (!open()) {
+  turnTo('empty');
+  tell('');
+  refuse();
+  if (history.state === null) {
+    count('opened');
+    history.replaceState(standing(), '');
+  }
+}
+all('a[href^="https://khe.ee"]').forEach((a) => { a.addEventListener('click', () => { count('khe'); }); });

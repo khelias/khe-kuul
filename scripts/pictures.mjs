@@ -1,0 +1,85 @@
+// The snow globe's pictures, all of the page itself: ootab.webp, which stands there until the globe is drawn (the globe in a
+// snowstorm with some of the room around it, its edges faded out), lumi.jpg, which a chat shows for a link (the storm with a
+// light in it, KHE's cube), and jaga.jpg, for who searches (a house in it).
+// Run it again when the globe looks different: npm run build, then beside each other
+//   npx wrangler dev        (with "remote": true on the bucket, for a house)
+//   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|lumi|jaga]
+import { writeFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+
+const [at = 'http://127.0.0.1:8787', only] = process.argv.slice(2);
+const SIDE = 1100;
+const HOUSE = 'Koidula muuseum';
+const write = (name, file) => {
+  writeFileSync(`web/static/${name}`, file);
+  console.log(`web/static/${name} ${String(Math.round(file.length / 1024))} kB`);
+};
+/** How much wider it is than the globe's box, as .still img in lumekuul.css has it. */
+const WIDER = 1.3;
+/** The pictures stand all year, so the new year's fireworks stay out of them. */
+const ANY_DAY = new Date(2026, 1, 1);
+// a Mac's own graphics: drawn in software the globe makes its picture coarser to keep up
+const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu'] });
+async function waiting() {
+const page = await browser.newPage({ viewport: { width: 620, height: 844 }, deviceScaleFactor: 2 });
+await page.clock.setFixedTime(ANY_DAY);
+// a phone's box in a page that has the room on both sides of it
+await page.addInitScript(() => {
+  addEventListener('DOMContentLoaded', () => {
+    document.head.append(Object.assign(document.createElement('style'), { textContent: '.globe{align-self:center;width:390px}header,.card,.bottom,.still{visibility:hidden}.card{position:absolute}' }));
+  });
+});
+// a link opened again whose house is still on its way: nothing is on the plate
+await page.addInitScript(() => { history.replaceState({}, ''); });
+await page.route('**/api/eelvaade/**', () => undefined);
+await page.goto(`${at}/#iCNjw5tR`);
+await page.waitForSelector('[data-globe] canvas');
+await page.waitForTimeout(4500);
+const box = await page.locator('[data-globe]').boundingBox();
+const side = Math.min(box.width, box.height) * WIDER;
+const clip = { x: box.x + (box.width - side) / 2, y: box.y + (box.height - side) / 2, width: side, height: side };
+const shot = (await page.screenshot({ clip })).toString('base64');
+const webp = await page.evaluate(async ([png, side]) => {
+  const img = new Image();
+  img.src = `data:image/png;base64,${png}`;
+  await img.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, side, side);
+  ctx.globalCompositeOperation = 'destination-in';
+  for (const [x, y] of [[side, 0], [0, side]]) {
+    const fade = ctx.createLinearGradient(0, 0, x, y);
+    for (const [at, a] of [[0, 0], [0.11, 1], [0.89, 1], [1, 0]]) fade.addColorStop(at, `rgb(0 0 0 / ${String(a)})`);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, side, side);
+  }
+  return canvas.toDataURL('image/webp', 0.74).split(',')[1];
+}, [shot, SIDE]);
+write('ootab.webp', Buffer.from(webp, 'base64'));
+}
+
+/** The house for who searches, or the storm that it is sent in. */
+async function shared(name) {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
+  await page.clock.setFixedTime(ANY_DAY);
+  await page.goto(`${at}/`);
+  await page.locator('.start:not([hidden]) .wide[data-open="search"]').click();
+  await page.getByRole('button', { name: HOUSE, exact: true }).click();
+  await page.waitForSelector('main[data-state="shown"]');
+  if (name === 'lumi.jpg') {
+    const link = await page.evaluate(() => location.href);
+    await page.evaluate(() => { history.replaceState(null, '', location.href); });
+    await page.goto('about:blank');
+    await page.goto(link);
+    await page.waitForSelector('[data-globe] canvas');
+  }
+  // the cube on the left, as large as a phone's small picture of it needs, and the globe on the right
+  await page.addStyleTag({ content: 'main{display:block!important}.bottom,.card,.round,dialog,.rename{display:none!important}.globe{position:absolute!important;inset:26px 40px 26px 500px!important;margin:0!important}header{position:absolute!important;left:60px;top:240px;padding:0!important}.khe{gap:24px!important;font-size:76px!important}.khe img{width:140px;height:140px}' });
+  await page.evaluate(() => dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(4500);
+  write(name, await page.screenshot({ type: 'jpeg', quality: 80, scale: 'css' }));
+}
+
+if (!only || only === 'ootab') await waiting();
+for (const name of ['lumi', 'jaga']) if (!only || only === name) await shared(`${name}.jpg`);
+await browser.close();

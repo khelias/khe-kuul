@@ -1,0 +1,284 @@
+[
+ {
+  "version": "b91130e",
+  "name": "plain",
+  "link": "#PWVSl7Tu7pno8",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   }
+  }
+ },
+ {
+  "version": "b91130e",
+  "name": "numbered",
+  "link": "#mumm6wtgBQKxCUCFmc",
+  "opens": {
+   "code": "104042496",
+   "x": 658560,
+   "y": 6472997,
+   "color": "#efe9dc",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 3,
+     "panes": 0,
+     "door": 0,
+     "paint": 3,
+     "frame": 0
+    }
+   }
+  }
+ },
+ {
+  "version": "b91130e",
+  "name": "facts",
+  "link": "#1JxImNGSahxShtDEo",
+  "opens": {
+   "code": "",
+   "x": 593742,
+   "y": 6470276,
+   "color": "#efe9dc",
+   "facts": {
+    "finish": null,
+    "cover": null,
+    "thatch": false,
+    "floors": 3,
+    "year": 1931,
+    "townHeat": false
+   },
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 3,
+     "panes": 0,
+     "door": 4,
+     "paint": 3,
+     "frame": 0
+    }
+   }
+  }
+ },
+ {
+  "version": "b91130e",
+  "name": "changed",
+  "link": "#9cLd14yC4fThTk1R0Za0h5oY0ZvGI2uuGW",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": {
+     "x": 3,
+     "y": 0,
+     "z": 4,
+     "nx": 0,
+     "nz": 1
+    },
+    "doors": [],
+    "gone": [
+     {
+      "x": -3,
+      "y": 1.4,
+      "z": 4,
+      "nx": 0,
+      "nz": 1
+     }
+    ],
+    "added": [
+     {
+      "x": 1,
+      "y": 1.4,
+      "z": 4,
+      "nx": 0,
+      "nz": 1
+     }
+    ],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   }
+  }
+ },
+ {
+  "version": "81f785a",
+  "name": "open",
+  "link": "#W38UJfiyjvrSZqea0I",
+  "opens": {
+   "code": "",
+   "x": 658560,
+   "y": 6472997,
+   "color": "#efe9dc",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": [
+     {
+      "x": 2,
+      "z": -3
+     }
+    ],
+    "panes": [],
+    "style": {
+     "wall": 3,
+     "panes": 0,
+     "door": 0,
+     "paint": 3,
+     "frame": 0
+    }
+   }
+  }
+ },
+ {
+  "version": "cac2ff8",
+  "name": "words",
+  "link": "#PWVSl7Tu7pno8-Rqkm9M3AsyzrSrXDJDBKpFxaanobBbAVS9F78QcCG1R1yBTj2jZrs1AwcvhkbU",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   },
+   "words": {
+    "address": "Koidula muuseum",
+    "from": "Mari",
+    "words": "Head uut aastat!"
+   }
+  }
+ },
+ {
+  "version": "d2866ee",
+  "name": "yard",
+  "link": "#PWVSl7Tu7pno8-WfkvpbPHr8rjRdLBjCO7jng",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 3
+    }
+   },
+   "trees": true,
+   "yard": {
+    "men": 2,
+    "dog": true,
+    "cat": true,
+    "car": true,
+    "sledge": false
+   }
+  }
+ },
+ {
+  "version": "fbbe148",
+  "name": "doors",
+  "link": "#6WGf1zEDTQhxUB2mhs-El5iliuq2HYiNR8xnkntkO0wDgp0ervNImL1LQwS3w",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": {
+     "x": 3,
+     "y": 0,
+     "z": 4,
+     "nx": 0,
+     "nz": 1
+    },
+    "doors": [
+     {
+      "x": -3,
+      "y": 0,
+      "z": 4,
+      "nx": 0,
+      "nz": 1,
+      "kind": 2,
+      "paint": 3
+     }
+    ],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   },
+   "words": {
+    "address": "Koidula muuseum"
+   }
+  }
+ }
+]

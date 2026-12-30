@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // the snow globe, kuul.khe.ee. It binds the public building shapes and its own database, and nothing else. Deployed only by scripts/deploy.sh.
+  "name": "khe-kuul",
+  "main": "worker/src/kuul.ts",
+  "compatibility_date": "2026-11-20",
+  "routes": [{ "pattern": "kuul.khe.ee", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/api/*"],
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // a log of the requests would say which 500 m square a visitor's house is in
+  "observability": { "enabled": false },
+  "r2_buckets": [{ "binding": "GEO3D", "bucket_name": "taskukodu-geo3d", "jurisdiction": "eu" }],
+  // how many times each step is taken, by the day (web/src/globe/steps.ts), and what short links open, locked in the sender's browser (docs/decisions/001)
+  "d1_databases": [
+    { "binding": "COUNTS", "database_name": "khe-kuul", "database_id": "27334b20-e651-4d06-a427-14809e179125", "migrations_dir": "migrations" }
+  ],
+  // by the minute from one address: a phone network has many people behind one, so they are wide
+  "ratelimits": [
+    { "name": "COUNT_LIMIT", "namespace_id": "5611", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LOCK_LIMIT", "namespace_id": "5612", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // where a change is looked at first: the same code with a database of its own, behind noindex (scripts/deploy.sh)
+  "env": {
+    "proov": {
+      "name": "khe-kuul-proov",
+      // it shares the account's daily database writes with the live site (worker/src/locked.ts)
+      "vars": { "MOST_A_DAY": "100" },
+      "routes": [{ "pattern": "kuul-proov.khe.ee", "custom_domain": true }],
+      "r2_buckets": [{ "binding": "GEO3D", "bucket_name": "taskukodu-geo3d", "jurisdiction": "eu" }],
+      "d1_databases": [
+        { "binding": "COUNTS", "database_name": "khe-kuul-proov", "database_id": "d7cfd117-a5c5-4413-9d03-00ea0c727682", "migrations_dir": "migrations" }
+      ],
+      "ratelimits": [
+        { "name": "COUNT_LIMIT", "namespace_id": "5613", "simple": { "limit": 120, "period": 60 } },
+        { "name": "LOCK_LIMIT", "namespace_id": "5614", "simple": { "limit": 60, "period": 60 } }
+      ]
+    }
+  }
+}
