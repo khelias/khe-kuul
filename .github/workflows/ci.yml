@@ -15,8 +15,13 @@ concurrency:
 
 jobs:
   check:
-    name: Check
+    name: Check ${{ matrix.part }}/6
     runs-on: ubuntu-latest
+    # GitHub's machines draw the globes in software, so the browser tests are shared among several
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     timeout-minutes: 30
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -36,4 +41,4 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          bash scripts/check.sh
+          bash scripts/check.sh --shard=${{ matrix.part }}/6

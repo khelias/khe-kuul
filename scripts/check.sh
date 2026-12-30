@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The repo's check, what the commit gate and CI run: lint, types and unit tests beside each other, then the build and the browser tests on it.
+# What is given goes to Playwright: CI shares the browser tests among machines with --shard.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 [ -d node_modules ] || { echo "check: run npm ci" >&2; exit 1; }
@@ -25,5 +26,5 @@ done
 [ -s dist/index.html ] && [ -s dist/jaga.jpg ] && [ -s dist/_headers ] || { echo "check: FAILED: the build lacks its files" >&2; rc=1; }
 [ "$rc" -eq 0 ] || exit 1
 
-npm run -s test:e2e || { echo "check: FAILED: browser tests" >&2; exit 1; }
+npm run -s test:e2e -- "$@" || { echo "check: FAILED: browser tests" >&2; exit 1; }
 echo "check: all passed"
