@@ -14,6 +14,31 @@
   document.addEventListener('load', function (e) {
     if (e.target.matches && e.target.matches('.still img')) delete root.dataset.still;
   }, true);
+  // while a new version goes out its page can be somewhere before its scripts are: a few times it is loaded again by itself
+  function again() {
+    var times;
+    try {
+      times = Number(sessionStorage.getItem('again')) + 1;
+      if (times > 4) return;
+      sessionStorage.setItem('again', String(times));
+      if (sessionStorage.getItem('again') !== String(times)) return;
+    } catch (e) { return; /* without a count it would never end */ }
+    function wait() { setTimeout(look, times * 2000); }
+    // not from under somebody who types, nor into the browser's own page for no network
+    function look() {
+      if (document.hidden || document.querySelector('dialog[open]')) return wait();
+      fetch('/', { cache: 'no-store' }).then(function (r) {
+        if (r.ok && !document.querySelector('dialog[open]')) location.reload();
+        else wait();
+      }, wait);
+    }
+    wait();
+  }
+  document.addEventListener('lost', again);
+  document.addEventListener('error', function (e) {
+    // others' scripts, as an extension's, may fail as they like
+    if (e.target.tagName === 'SCRIPT' && e.target.src.indexOf(location.origin + '/assets/') === 0) again();
+  }, true);
   setTimeout(function () {
     var status = document.querySelector('[data-status]');
     if (root.dataset.opens && status) status.textContent = status.dataset.failed || '';

@@ -160,7 +160,10 @@ let made = false;
 /** Where the page comes to rest when nothing is being fetched. */
 const rest = (): State => (!shown ? 'empty' : whose === 'sent' ? 'visit' : 'shown');
 
-const stage = import('../globe/scene.ts').then((scene) => {
+const files = import('../globe/scene.ts');
+// algus.js loads the page again
+files.then(() => { try { sessionStorage.removeItem('again'); } catch { /* it is not kept here */ } }, () => { document.dispatchEvent(new Event('lost')); });
+const stage = files.then((scene) => {
   globe = scene.openStage(host);
   if (!globe) tell(t.noWebgl);
   // it begins in a storm: a house that is on its way comes out of it, or the clearing that waits for one
@@ -518,7 +521,11 @@ function giveUp(trouble: string, signal: AbortSignal, there: () => Promise<boole
     // somebody who reads or types has the page to themselves, and the tries wait
     if (!busy()) {
       if (more-- <= 0) return;
-      if (await there().catch(() => false) && !signal.aborted) tryAgain();
+      if (await there().catch(() => false) && !signal.aborted) {
+        // it is there, but somebody has begun to read: this try is not used up
+        if (busy()) more++;
+        else tryAgain();
+      }
     }
     if (!signal.aborted) setTimeout(() => void ask(), AGAIN_MS);
   };

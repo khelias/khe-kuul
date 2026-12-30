@@ -341,6 +341,35 @@ test('a link whose house does not come is asked for again by itself', async ({ p
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
 });
 
+for (const file of ['index', 'scene']) {
+  test(`a page whose ${file} script is not there yet is loaded again by itself`, async ({ page }) => {
+    let missing = 2;
+    await page.route(`**/assets/${file}-*.js`, (r) => (missing-- > 0 ? r.fulfill({ status: 404, body: '' }) : r.fallback()));
+    await open(page, 'ok', LETTER, true);
+    await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7', { timeout: 20_000 });
+    expect(missing).toBeLessThan(0);
+    expect(await page.evaluate(() => sessionStorage.getItem('again'))).toBeNull();
+  });
+}
+
+test('a page is not loaded again for somebody else\'s script, nor from under somebody who types', async ({ page }) => {
+  let loads = 0;
+  page.on('load', () => { loads++; });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => { document.head.append(Object.assign(document.createElement('script'), { src: 'https://example.com/x.js' })); });
+  });
+  await open(page);
+  await page.waitForTimeout(3000);
+  expect(loads).toBe(1);
+  await page.route('**/assets/scene-*.js', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.reload();
+  await button(page, 'Kirjuta oma aadress').click();
+  await page.waitForTimeout(3000);
+  expect(loads).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => loads, { timeout: 10_000 }).toBeGreaterThan(2);
+});
+
 test('a register that does not answer at first is asked once more before the house is made', async ({ page }) => {
   await open(page);
   let down = 1;
