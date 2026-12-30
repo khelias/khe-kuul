@@ -498,12 +498,58 @@ function countShown(own: boolean, { way, again }: Pick<Wish, 'way' | 'again'>): 
 const RETRY_MS = 2500;
 /** The house of the link in the address bar did not come: it is asked for again when the network or the person is back. */
 let missed = false;
+/** and by itself this many times more for each link, this long apart */
+const MORE = 5;
+let more = MORE;
+const AGAIN_MS = 10_000;
+let unopened = false;
+/** A link brought no house to somebody who has just opened it: counted once, whatever the later tries bring. */
+function countUnopened(step: 'lost' | 'broken'): void {
+  if (unopened || shown || !fresh) return;
+  unopened = true;
+  count(step);
+}
+/** What a link was to bring did not come; `there` asks, with the page as it is, whether it would now. The next load ends the tries. */
+function giveUp(trouble: string, signal: AbortSignal, there: () => Promise<boolean>): void {
+  settle(trouble);
+  countUnopened('lost');
+  const ask = async (): Promise<void> => {
+    if (!missed || signal.aborted) return;
+    // somebody who reads or types has the page to themselves, and the tries wait
+    if (!busy()) {
+      if (more-- <= 0) return;
+      if (await there().catch(() => false) && !signal.aborted) tryAgain();
+    }
+    if (!signal.aborted) setTimeout(() => void ask(), AGAIN_MS);
+  };
+  if (missed) setTimeout(() => void ask(), AGAIN_MS);
+}
+const busy = () => document.hidden || state !== 'empty' || document.querySelector('dialog[open]') !== null;
 function tryAgain(): void {
   // not from under somebody who types an address
-  if (missed && !document.hidden && state === 'empty' && !document.querySelector('dialog[open]')) open();
+  if (missed && !busy()) open();
 }
 window.addEventListener('online', tryAgain);
 document.addEventListener('visibilitychange', tryAgain);
+
+/** Which of the picked buildings are on the state's map. */
+function onTheMap(near: readonly TileBuilding[], picks: readonly AddressPick[]): { pick: AddressPick; building: TileBuilding }[] {
+  const place = ({ x, y }: { x: number; y: number }) => `${String(Math.round(x))} ${String(Math.round(y))}`;
+  // a link has the very middle of a building, which may have no number on the state's map
+  return picks.flatMap((pick) => {
+    const building = matchBuilding(near, pick) ?? near.find((b) => place(b) === place(pick));
+    return building ? [{ pick, building }] : [];
+  });
+}
+
+/** Whether `build` would now get what it needs for the house of a link. */
+async function comes({ picks }: Wish, signal: AbortSignal): Promise<boolean> {
+  const [first] = picks;
+  if (!first) return false;
+  const { buildings, whole } = await fetchTileBuildings(first, fetch, signal, undefined, SHAPES_MS);
+  if (onTheMap(buildings, picks).length > 0) return true;
+  return whole && (!first.ehrCode || await fetchBuildingData(first.ehrCode, fetch, signal) !== null);
+}
 
 /** Shows the first of the wished buildings that has a shape. */
 function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' && wish.sealed, from === 'sent' ? (wish.words ?? {}) : null)): void {
@@ -516,6 +562,7 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
         // who opened a link has no other way to ask again
         missed = trouble === t.busy && !wish.way && !shown;
         if (missed && left > 0 && performance.now() - began < SHAPES_MS) setTimeout(() => { if (!signal.aborted) attempt(left - 1); }, RETRY_MS);
+        else if (trouble && !wish.way) giveUp(trouble, signal, () => comes(wish, signal));
         else settle(trouble);
       },
       () => { if (!signal.aborted) settle(t.failed); },
@@ -536,12 +583,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   if (!on) return t.noWebgl;
   const [tiles, firstRecord] = await asked;
   const near = tiles.buildings;
-  const place = ({ x, y }: { x: number; y: number }) => `${String(Math.round(x))} ${String(Math.round(y))}`;
-  // a link has the very middle of a building, which may have no number on the state's map
-  const there = picks.flatMap((pick) => {
-    const building = matchBuilding(near, pick) ?? near.find((b) => place(b) === place(pick));
-    return building ? [{ pick, building }] : [];
-  });
+  const there = onTheMap(near, picks);
   // an address has sheds too, and a hospital its gatehouse: the largest home, else the largest building
   const rank = ({ pick, building: { size } }: (typeof there)[number]) => size[0] * size[2] + (isResidential(pick.adsOid) ? 1e6 : 0);
   there.sort((a, b) => rank(b) - rank(a));
@@ -572,9 +614,10 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   // the house does not wait for its address: that comes on the plate when it is found
   const names = new AbortController();
   const looked = label === undefined ? nameOf(number, names.signal) : null;
+  // the link keeps for good what is drawn now, so a register that did not answer is asked once more
   const [wide, record, map] = await Promise.all([
     reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach) : tiles,
-    told || !number ? null : number === first.ehrCode ? firstRecord : number ? recordOf(number, REGISTER_MS) : null,
+    told || !number ? null : (number === first.ehrCode && lookedUp) || recordOf(number, REGISTER_MS),
     real ? fetchMap(main, reach, signal, TREES_MS) : null,
   ]);
   if (signal.aborted) {
@@ -658,13 +701,14 @@ async function openShort(short: string, from: Whose, sealed: boolean, wished: (k
   if (shown) unread = false;
   if (answer === 'down') {
     missed = !shown;
-    settle(t.busy);
+    giveUp(t.busy, signal, async () => await lengthen(short, signal, SHAPES_MS) !== 'down');
     return;
   }
   const kept = answer === 'gone' ? null : fromLink(answer.text, paints);
   if (!kept) {
     coming = null;
     settle(t.badLink);
+    countUnopened('broken');
     return;
   }
   unread = false;
@@ -672,11 +716,17 @@ async function openShort(short: string, from: Whose, sealed: boolean, wished: (k
   showLetter();
   show({ ...wished(kept), short }, from, signal);
 }
-window.addEventListener('hashchange', () => { if (!open()) refuse(); });
+window.addEventListener('hashchange', () => {
+  more = MORE;
+  if (!open()) refuse();
+});
 /** The link in the address bar is not a whole one of ours. */
 function refuse(): void {
   if (shown) keep({});
-  else if (location.hash.length > 1) tell(t.badLink);
+  else if (location.hash.length > 1) {
+    tell(t.badLink);
+    countUnopened('broken');
+  }
 }
 
 // ---- a page that was left open ----

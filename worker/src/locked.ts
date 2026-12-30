@@ -17,8 +17,8 @@ const day = (at: Date) => at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Tal
 
 /** The most of one step, and of locked texts, in a day. The account's free D1 writes are 100,000 a day, and its
  * other sites need theirs. Cloudflare's day ends in the middle of the Estonian night, so two of ours have to fit into one:
- * 2 × (17 steps × 2,500 + 2,000 × 2) is 93,000, and the trial site's 100 of each (MOST_A_DAY) 3,800 more. */
-export const MOST_STEPS = 2500;
+ * 2 × (19 steps × 2,200 + 2,000 × 2) is 91,600, and the trial site's 100 of each (MOST_A_DAY) 4,200 more. */
+export const MOST_STEPS = 2200;
 export const MOST_LOCKED = 2000;
 /** One more of `step` today, unless there are `most` already. */
 export async function add(db: LockedDb, step: string, most: number, now: Date): Promise<boolean> {

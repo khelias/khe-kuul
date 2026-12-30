@@ -318,6 +318,37 @@ test('a link with a number says so when the register is silent, and shows no nei
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
 });
 
+test('a link whose house does not come is asked for again by itself', async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  let down = true;
+  // the register stays silent: a house on the map does not wait for it
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.abort());
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => (down ? r.abort() : r.fallback()));
+  await open(page, 'ok', LETTER, true);
+  await page.clock.runFor(8000);
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  // it asks behind the page, whose words and buttons stay, and waits while somebody reads
+  await page.clock.runFor(11_000);
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await button(page, 'Mis siin on päris?').click();
+  down = false;
+  await page.clock.runFor(70_000);
+  await expect(globe(page)).not.toHaveAttribute('data-shown');
+  await page.keyboard.press('Escape');
+  await page.clock.runFor(11_000);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+});
+
+test('a register that does not answer at first is asked once more before the house is made', async ({ page }) => {
+  await open(page);
+  let down = 1;
+  await page.route('https://livekluster.ehr.ee/**', (r) => (down-- > 0 ? r.abort() : r.fulfill({ json: record, headers: { 'access-control-allow-origin': '*' } })));
+  await home(page);
+  expect((await keptIn(page))?.facts?.floors).toBe(Number(record.ehitis.ehitisePohiandmed.maxKorrusteArv));
+});
+
 test('what is written after the link was copied takes back that it is', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
@@ -1033,4 +1064,15 @@ test('what is done is counted by its name alone, and a reload is not', async ({ 
   expect(await page.evaluate(() => document.referrer)).toBe('https://l.facebook.com/');
   await expect(page.locator('[data-globe] canvas')).toBeVisible();
   expect(counted).toHaveLength(9);
+  // a link that is cut, and one whose house does not come, each once
+  await page.goto('about:blank');
+  await page.goto('/#abcd');
+  await expect.poll(() => counted.slice(9)).toEqual(['broken', 'opened']);
+  await page.route('**/api/eelvaade/**', (r) => r.abort());
+  await page.goto('about:blank');
+  await page.goto(`/${LINK.slice(LINK.indexOf('#'))}`);
+  await expect.poll(() => counted.slice(11)).toEqual(['lost']);
+  await page.reload();
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  expect(counted).toHaveLength(12);
 });
