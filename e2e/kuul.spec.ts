@@ -569,6 +569,8 @@ test.describe('in Messenger, which takes a shaken phone for a fault to report', 
     await expect(page.locator('[data-globe] canvas')).toHaveCount(0);
     await globe(page).click();
     release();
+    // a slow machine takes its time to draw the first one
+    await expect(page.locator('[data-globe] canvas')).toHaveCount(1);
     await expect(said(page)).toHaveText('See maja on päriselt olemas.', { timeout: 6000 });
   });
 });
