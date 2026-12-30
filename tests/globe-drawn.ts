@@ -25,9 +25,11 @@ export function drawn({ changes, facts, color }: Pick<Kept, 'changes' | 'facts' 
   const [first] = placed;
   if (!first) throw new Error('no house');
   const built = buildHouse(first, facts ?? NO_FACTS, color, kit, true, changes, opened);
-  const { doors: [door], windows } = built.fittings;
+  const { doors: [door, ...more], windows } = built.fittings;
+  const at = (d: typeof door) => (d ? [d.x, d.z, d.nx, d.nz, d.width].map(cm).join(' ') : null);
   return {
-    door: door ? [door.x, door.z, door.nx, door.nz, door.width].map(cm).join(' ') : null,
+    door: at(door),
+    ...(more.length > 0 && { more: more.map(at) }),
     windows: windows.map((w) => `${[w.x, w.y, w.z, w.nx, w.nz].map(cm).join(' ')}${w.lit ? ' lit' : ''}`),
     trees: treesFor(placed, radius, built.door).map((t) => [t.x, t.z, t.height].map(cm).join(' ')),
     style: built.style,

@@ -18,10 +18,11 @@ const LINKS = {
   'windows of kind 2': '#Dn7VI17dc6uxNUP',
   'windows of kind 3': '#IOA0ABkrmLVuApF',
   'windows of kind 4': '#MzCV2MO5wa6qyA5',
+  'a second door': '#6WGf1zEDTQhxUB2mhs-El5iliuq2HYiNR8xnkntkO0wDgp0ervNImL1LQwS3w',
 };
 
 describe('a link that people have sent', () => {
-  // the snapshot was taken before a house could have several doors. A change in it is a change in somebody's house:
+  // the snapshot is older than several doors, but for the last one. A change in it is a change in somebody's house:
   // the code is put right, never the snapshot
   it.each(Object.entries(LINKS))('draws the same house: %s', (name, link) => {
     const kept = fromLink(link, paints);
