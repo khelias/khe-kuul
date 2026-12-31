@@ -62,6 +62,9 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 
 - The Worker binds public building shapes and its own D1, and keeps no log. Static files use no
   quota; a new house takes one to five of the 100,000 requests a day that the account has free.
+- A link reads the small packed squares of the map (`v2`, by `linked` in `islands/lumekuul.ts`), an
+  address the large tiles (`v1`): its largest home may be too far for the small ones. Both open the
+  same house. `node scripts/opening.mjs <hash> <site>...` times a link's opening on slow networks.
 - `web/static/_headers` is the content policy: a new data source goes there too.
 - Which side is in front is guessed once, for a house chosen here (`@khelias/geo`'s `house/front`),
   and its door and bearing go into the link: a sent house is never guessed again.

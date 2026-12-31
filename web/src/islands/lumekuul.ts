@@ -29,7 +29,7 @@ import { askAround } from '@khelias/geo/state/around';
 import { fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
 import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
 import { fromRegister } from '@khelias/geo/state/lod1';
-import { EDGE_MARGIN_M, HOME_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding, wholeCode } from '@khelias/geo/state/select';
+import { EDGE_MARGIN_M, HOME_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding, wholeCode, type TileForm } from '@khelias/geo/state/select';
 import type { AddressPick, TileBuilding } from '@khelias/geo/state/types';
 
 function need<T extends Element>(selector: string): T {
@@ -570,6 +570,8 @@ interface Wish {
   inRow?: boolean | undefined;
   /** the short link that it came by */
   short?: string;
+  /** described by a link, long or short, whose place is the middle of its house */
+  linked?: boolean;
 }
 
 /** Whether a sent house was looked at on this page and none has been made since. */
@@ -642,13 +644,20 @@ function onTheMap(near: readonly TileBuilding[], picks: readonly AddressPick[]):
   });
 }
 
+/** How far round a place its building may have its middle: a home's is that of all the building. */
+const marginFor = ({ ehrCode }: AddressPick) => (ehrCode.includes('-') ? HOME_MARGIN_M : undefined);
+/** The map's small packed squares for a link, whose place is its house's own middle: they come in half the time. An address may have
+ * its largest home further away than they reach. */
+const formFor = ({ linked }: Pick<Wish, 'linked'>): TileForm => (linked ? 'v2' : 'v1');
+
 /** Whether `build` would now get what it needs for the house of a link. */
-async function comes({ picks, hand }: Wish, signal: AbortSignal): Promise<boolean> {
+async function comes(wish: Wish, signal: AbortSignal): Promise<boolean> {
+  const { picks, hand } = wish;
   const made = hand ? await fetchHandmade(hand, signal, SHAPES_MS) : 'none';
   if (made !== 'none') return made !== null;
   const [first] = picks;
   if (!first) return false;
-  const { buildings, whole } = await fetchTileBuildings(first, fetch, signal, undefined, SHAPES_MS);
+  const { buildings, whole } = await fetchTileBuildings(first, fetch, signal, marginFor(first), SHAPES_MS, formFor(wish));
   if (onTheMap(buildings, picks).length > 0) return true;
   return whole && (!first.ehrCode || await fetchBuildingData(first.ehrCode, fetch, signal) !== null);
 }
@@ -701,14 +710,15 @@ function settleIn({ kept, known: told, byUs = false, from, way, again, short, ty
 }
 
 /** Puts it into the globe; gives back what went wrong, or nothing. */
-async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, homes, rowLeft, lit, hand, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put, inRow: rowBefore }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
+async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, homes, rowLeft, lit, hand, words: sent, way, typed = way === 'typed', linked, rivals: same, again, short, offered: before, placed: put, inRow: rowBefore }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
   const [first] = picks;
   if (!first) return t.noAddress;
+  const form = formFor({ linked });
   // the register has a home's record under its building; a link is asked for as it always was
   const inRegister = (code: string) => (way || typed ? wholeCode(code) : code);
   const recordOf = (code: string, ms?: number) => fetchBuildingData(inRegister(code), fetch, signal, ms);
   const asked = Promise.all([
-    fetchTileBuildings(first, fetch, signal, first.ehrCode.includes('-') ? HOME_MARGIN_M : undefined, SHAPES_MS), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
+    fetchTileBuildings(first, fetch, signal, marginFor(first), SHAPES_MS, form), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
   ]);
   // the front door's side is guessed only for a house chosen here: a sent one stays as it was sent
   let lies = (way || typed) && !wished.door && front === undefined ? askAround(first, fetch, signal) : null;
@@ -751,7 +761,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const looked = label === undefined ? nameOf(number, names.signal) : null;
   // the link keeps for good what is drawn now, so a register that did not answer is asked once more
   const [wide, record, map] = await Promise.all([
-    reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach) : tiles,
+    reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach, linked ? SHAPES_MS : undefined, form) : tiles,
     told || !number ? null : (inRegister(number) === inRegister(first.ehrCode) && lookedUp) || recordOf(number, REGISTER_MS),
     real ? fetchMap(main, reach, signal, TREES_MS) : null,
     lies && Promise.race([lies.whole, new Promise((done) => { setTimeout(done, AROUND_MS); })]),
@@ -761,8 +771,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     return '';
   }
   // without its further neighbours if those do not come
-  const around = wide.whole ? wide.buildings : near;
-  const trees = map && readTrees(map.data, map.width, main, [main, ...around]);
+  const { buildings: around, beside } = wide.whole ? wide : tiles;
+  const trees = map && readTrees(map.data, map.width, main, [main, ...around, ...beside]);
   const facts = told ?? readFacts(record);
   // the register does not know a house's colours: one that nobody has painted gets its own, which its link then keeps
   const usual = ownColours(main.ehr || main.etak, facts);
@@ -840,7 +850,7 @@ function open(): boolean {
   const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered,
     // of a sent house an older page said that its door is placed when the sender had only been offered it
     placed: from === 'sent' ? before?.sure : before?.placed, inRow: before?.inRow };
-  const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how });
+  const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how, linked: true });
   if (kept) show(wished(kept), from);
   else void openShort(short, from, how.sealed, wished);
   return true;

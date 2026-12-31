@@ -29,9 +29,11 @@ const at = (over: Record<string, string>) => ({
 /** The pages whose short links are kept by the real Worker: the others send the long one, whatever the tests before them have used up. */
 const withStore = new WeakSet<Page>();
 
+/** The square with the invented house: the large one that an address asks for, and the small one that a link does. */
+const HERE = /\/api\/eelvaade\/(v1\/1000_13000|v2\/2001_26001)$/;
 /** The invented tile is the only one there is, and nothing goes out to the state's servers. */
 async function open(page: Page, search: 'ok' | 'down' = 'ok', hash = '', fresh = false): Promise<void> {
-  await page.route(/\/api\/eelvaade\/v1\/(?!1000_13000$)/, (r) => r.fulfill({ status: 404, json: { status: 'not_found' } }));
+  await page.route(/\/api\/eelvaade\/(?!v1\/1000_13000$|v2\/200[01]_2600[01]$)/, (r) => r.fulfill({ status: 404, json: { status: 'not_found' } }));
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ status: 503 }));
   await page.route('https://kaart.maaamet.ee/**', (r) => r.fulfill({ status: 503 }));
   await page.route('https://gsavalik.envir.ee/**', (r) => r.fulfill({ status: 503 }));
@@ -261,7 +263,7 @@ test('a carport that the register tells of is open at once, and a tap on its roo
   await open(page);
   // the carport's own front is a long wall's
   await streetTo(page, 'south');
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [withLowRoof()] } }));
+  await page.route(HERE, (r) => r.fulfill({ json: { buildings: [withLowRoof()] } }));
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({
     headers: { 'access-control-allow-origin': '*' },
     json: { ehitis: {
@@ -311,10 +313,23 @@ test('a link opens with its words also when an app has added to it or has writte
   await expect(page.getByText('Sellist lehte ei ole.')).toBeVisible();
 });
 
+test('a link asks for the small squares of the map, and an address for the large one that its other buildings are in', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { const square = /eelvaade\/(.+)$/.exec(r.url())?.[1]; if (square) asked.push(square); });
+  await open(page, 'ok', LETTER);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  // the house stands where four of them meet
+  expect([...new Set(asked)].sort()).toEqual(['v2/2000_26000', 'v2/2000_26001', 'v2/2001_26000', 'v2/2001_26001']);
+  asked.length = 0;
+  await open(page, 'ok', '', true);
+  await home(page);
+  expect([...new Set(asked)]).toEqual(['v1/1000_13000']);
+});
+
 test('a link whose house does not come at first is tried again, and once more when the person is back', async ({ page }) => {
   await open(page);
   let down = 1;
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => (down-- > 0 ? r.abort() : r.fallback()));
+  await page.route(HERE, (r) => (down-- > 0 ? r.abort() : r.fallback()));
   await open(page, 'ok', LETTER, true);
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
   down = Infinity;
@@ -345,7 +360,7 @@ test('a link whose house does not come is asked for again by itself', async ({ p
   let down = true;
   // the register stays silent: a house on the map does not wait for it
   await page.route('https://livekluster.ehr.ee/**', (r) => r.abort());
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => (down ? r.abort() : r.fallback()));
+  await page.route(HERE, (r) => (down ? r.abort() : r.fallback()));
   await open(page, 'ok', LETTER, true);
   await page.clock.runFor(8000);
   await expect(said(page)).toHaveText(/ei saa praegu kätte/);
@@ -953,7 +968,7 @@ test('a sent house comes out by itself when nobody shakes it, and at once when i
   let held = new Promise<void>((done) => { release = done; });
   await open(page, 'ok', LINK);
   await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
-  await page.route('**/api/eelvaade/v1/1000_13000', async (r) => {
+  await page.route(HERE, async (r) => {
     await held;
     await r.fallback();
   });
@@ -997,7 +1012,7 @@ test('a wait that is long says that the network is slow', async ({ page }) => {
 
 test('an address with several buildings shows its largest home, and the others by a tap', async ({ page }) => {
   await open(page);
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [
+  await page.route(HERE, (r) => r.fulfill({ json: { buildings: [
     house({ etak: '2', ehr: '199900002', ads: 'ME99900002', x: 500264, y: 6500252, size: [5, 3, 4] }), house({ ehr: '199900001', ads: 'EE99900001', x: 500250, y: 6500250 }),
   ] } }));
   await home(page);
@@ -1126,7 +1141,7 @@ test('the house data that does not come is said so, and no other house is shown 
 
 test('a letter whose house does not come still says who wrote and what, beside what went wrong @phone', async ({ page }) => {
   const letter = (x: number) => toLink({ code: '', x, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { from: 'Mari', words: 'Tere, vanaema!' } }, paints);
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ status: 429, body: 'error code: 1027' }));
+  await page.route(HERE, (r) => r.fulfill({ status: 429, body: 'error code: 1027' }));
   await open(page, 'ok', letter(500250));
   await expect(said(page)).toHaveText(/ei saa praegu kätte/);
   await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
@@ -1425,7 +1440,7 @@ test('the largest home of an address is guessed by what lies round itself, not r
   const headers = { 'access-control-allow-origin': '*' };
   const large = { tunnus: '199900003', ads_oid: 'EE99900003', viitepunkt_x: '500300' };
   await page.route(/gazetteer\?address=M/, (r) => r.fulfill({ json: { addresses: [at({}), at(large)] }, headers }));
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [
+  await page.route(HERE, (r) => r.fulfill({ json: { buildings: [
     house({ size: [6, 3, 6] }), house({ etak: '3', ehr: large.tunnus, ads: large.ads_oid, x: 500300 }),
   ] } }));
   // south of the first one, north of the large one
@@ -1479,7 +1494,7 @@ test('a house that the 3D map lacks is drawn from its outline and says so, and o
   const outline = { ruumikuju: [{ geometry: { type: 'Polygon', coordinates: [[[500244, 6500246], [500256, 6500246], [500256, 6500254], [500244, 6500254], [500244, 6500246]]] } }] };
   let known: object = { ehitis: { ...record.ehitis, ehitiseKujud: outline } };
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: known }));
-  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [house({ ehr: '', ads: '', x: 500258 })] } }));
+  await page.route(HERE, (r) => r.fulfill({ json: { buildings: [house({ ehr: '', ads: '', x: 500258 })] } }));
   await home(page);
   await about(page);
   await expect(page.getByText('Riigi 3D-kaardil seda maja veel ei ole.')).toBeVisible();

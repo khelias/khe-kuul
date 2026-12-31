@@ -98,10 +98,10 @@ describe('the tiles as the page asks for them', () => {
   const by = (status: number, body = '{}') => fetchTileBuildings({ x: 500250, y: 6500250 }, () => Promise.resolve(new Response(body, { status })));
 
   it('tells a place without buildings from an answer that did not come', async () => {
-    expect(await by(404)).toEqual({ buildings: [], whole: true });
-    expect(await by(200, '{"buildings":[]}')).toEqual({ buildings: [], whole: true });
-    for (const status of [429, 500, 503]) expect(await by(status), String(status)).toEqual({ buildings: [], whole: false });
-    expect(await fetchTileBuildings({ x: 500250, y: 6500250 }, () => Promise.reject(new Error('gone')))).toEqual({ buildings: [], whole: false });
+    expect(await by(404)).toEqual({ buildings: [], beside: [], whole: true });
+    expect(await by(200, '{"buildings":[]}')).toEqual({ buildings: [], beside: [], whole: true });
+    for (const status of [429, 500, 503]) expect(await by(status), String(status)).toEqual({ buildings: [], beside: [], whole: false });
+    expect(await fetchTileBuildings({ x: 500250, y: 6500250 }, () => Promise.reject(new Error('gone')))).toEqual({ buildings: [], beside: [], whole: false });
   });
 
   it('keeps the house that came when the tile beside it did not', async () => {

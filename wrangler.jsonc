@@ -13,7 +13,7 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  // a log of the requests would say which 500 m square a visitor's house is in
+  // a log of the requests would say which 250 m square a visitor's house is in
   "observability": { "enabled": false },
   "r2_buckets": [{ "binding": "GEO3D", "bucket_name": "taskukodu-geo3d", "jurisdiction": "eu" }],
   // how many times each step is taken, by the day (web/src/globe/steps.ts), what short links open, locked in the sender's browser (docs/decisions/001), and the houses made by hand (002)

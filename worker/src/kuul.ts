@@ -7,7 +7,7 @@ import { add, allowed, fromHere, locked, MOST_LOCKED, MOST_STEPS, type Limit, ty
 import { tile, type Geo3dBucket } from '@khelias/geo/tiles';
 
 export interface KuulEnv {
-  /** public Maa- ja Ruumiamet 500 m LoD2 building tiles (wrangler.jsonc r2_buckets) */
+  /** public Maa- ja Ruumiamet LoD2 building tiles of 500 m, and packed ones of 250 m (wrangler.jsonc r2_buckets) */
   GEO3D?: Geo3dBucket;
   /** the sums, the locked texts and the houses of migrations (wrangler.jsonc d1_databases) */
   COUNTS?: LockedDb;
