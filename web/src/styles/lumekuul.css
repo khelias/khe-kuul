@@ -253,6 +253,15 @@ dialog::backdrop { background: rgb(13 12 24 / 0.6); animation: appear 200ms ease
 .search svg { color: var(--brass); }
 .search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 1.06rem; }
 .search input::placeholder, .with input::placeholder { color: #a9afc4; }
+/* the plate is seen under it, also over a phone's keyboard */
+.sign::backdrop { background: none; }
+.search.sign form { display: grid; gap: 0.6rem; }
+.search.sign label { display: block; min-height: 0; padding: 0; border: 0; font: 400 1.2rem/1.3 var(--serif); }
+.search.sign input { box-sizing: border-box; width: 100%; min-height: 3.25rem; padding: 0 0.9rem; border: 1.5px solid var(--brass); border-radius: 0.9rem; }
+.sign .two { align-items: center; margin-top: 0.2rem; }
+.sign .two > * { flex: 1; margin: 0; }
+.sign .wide { min-height: 3rem; }
+.sign .wide svg { color: inherit; }
 .cross { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; margin-right: -0.6rem; }
 .search .cross svg { color: inherit; }
 .found { margin: 0; }

@@ -14,7 +14,7 @@ import { glassRadius, turnOf } from '../globe/place.ts';
 import { forget, globes, remember } from '../globe/shelf.ts';
 import { isShort, lengthen, shorten } from '../globe/short.ts';
 import { fetchMap, readTrees } from '../globe/trees.ts';
-import type { Words } from '../globe/words.ts';
+import { clean, LONGEST, type Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
 import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
 import type { Stage, Touch } from '../globe/scene.ts';
@@ -54,6 +54,8 @@ const save = need<HTMLButtonElement>('[data-save]');
 const given = need<HTMLElement>('[data-given]');
 /** what became of the link, under its button until the sheet is opened again */
 const wentTo = need<HTMLElement>('[data-went]');
+const signing = need<HTMLDialogElement>('[data-dialog="sign"]');
+const sign = need<HTMLInputElement>('[data-sign]');
 const keeping = need<HTMLDialogElement>('[data-dialog="keep"]');
 const kept = need<HTMLElement>('[data-kept]');
 const keepNow = need<HTMLButtonElement>('[data-keep-now]');
@@ -146,6 +148,8 @@ let globe: Stage | null = null;
 let shown: Kept | null = null;
 /** the wait before what is written goes into the link */
 let writing = 0;
+/** the plate has letters that the link does not have yet */
+let signed = false;
 /** Whose the house in the globe is: the sender's of the link that opened the page, chosen here, or a sent one put right here, which
  * goes back to its sender. */
 type Whose = 'sent' | 'mine' | 'mended';
@@ -190,7 +194,7 @@ function keep(change: Partial<Kept>): void {
   history.replaceState(standing(), '', whose === 'sent' && cameBy ? `#${cameBy}` : link);
   // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
   document.querySelector('link[rel="canonical"]')?.remove();
-  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.address ?? t.nameless, link, placed, offered });
+  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.sign || (shown.words?.address ?? t.nameless), link, placed, offered });
 }
 
 /** The kinds that can be chosen, as their buttons and a house's style name them. */
@@ -305,6 +309,8 @@ const TREES_MS = 3000;
 let load: AbortController | null = null;
 /** the lookup of the address of the house that is there */
 let plate: AbortController | null = null;
+/** the address of the house that is there, as far as it is known */
+let addressed = '';
 /** settles when the plate has its address */
 let naming: Promise<unknown> = Promise.resolve();
 /** After this long the wait is the network's. */
@@ -602,8 +608,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   }
   // the nearest building is not the one whose number is known
   const own = !!main;
-  // the address in a link belongs to the building it was sent with, not to one that is only near
-  const words = main ? sent : sent && { ...sent, address: '' };
+  // the address and the plate in a link belong to the building it was sent with, not to one that is only near
+  const words = main ? sent : sent && { ...sent, address: '', sign: '' };
   main ??= pickBuilding(near, first);
   if (!main) return t.noShape;
   // the largest home of an address may stand far from the one asked for first
@@ -636,7 +642,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const dressed = wanted ? wished : { ...wished, style: { ...wished.style, paint: wished.style.paint ?? usual.paint } };
   // only a house chosen here has a record: a sent one stays as it was sent
   const { changes, front: faces } = await on.show({
-    main, all: around, label: label ?? '', facts, color, changes: dressed, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
+    main, all: around, label: words?.sign || (label ?? ''), facts, color, changes: dressed, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
     ...(front !== undefined && { front }), guess: lies && { around: lies.now(), address: picked.shortAddress },
   }, signal);
   if (signal.aborted) {
@@ -667,13 +673,13 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   made = typed || (from !== 'sent' && globes().some((g) => g.house === name));
   unasked = typed || way === 'random';
   showStyle();
-  const named = (name: string) => { host.dataset.shown = name; };
-  if (label !== undefined) named(label);
+  addressed = label ?? '';
+  if (label !== undefined) namePlate();
   naming = Promise.resolve(looked).then((name) => {
     if (name === null) return;
     if (names.signal.aborted) return;
-    on.name(name);
-    named(name);
+    addressed = name;
+    namePlate();
     // a picture made before the plate had its address
     if (sheet.open) void makePicture();
   });
@@ -685,8 +691,10 @@ function open(): boolean {
   const short = bare(location.hash);
   const kept = isShort(short) ? null : fromLink(location.hash, paints);
   if (!kept && !isShort(short)) return false;
-  for (const d of [search, about, sheet, keeping]) d.close();
+  for (const d of [search, about, sheet, signing, keeping]) d.close();
   clearTimeout(writing);
+  // a sheet tells later that it was closed, and the address bar has the new link by then
+  signed = false;
   const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean } | null;
   const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
   const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered, placed: before?.placed };
@@ -820,17 +828,19 @@ tapped('[data-adopt]', () => {
   whose = 'mended';
   // the sender may only have been offered that door, and who lives there knows better
   placed = false;
-  const address = shown.words?.address;
-  keep({ words: address ? { address } : {} });
+  // the house keeps the name that it came with
+  const { address, sign } = shown.words ?? {};
+  keep({ words: { ...(address && { address }), ...(sign && { sign }) } });
   tell('');
   putRight();
 });
 tapped('[data-other]', () => {
   const [now, next, ...others] = rivals;
   if (!now || !next) return;
-  // the wrong one is not theirs
+  // the wrong one is not theirs, but what they have put on the plate is
   if (shown && made) forget(nameOnShelf(shown));
-  show({ picks: [next], label: next.shortAddress, rivals: [next, ...others, now], typed: made });
+  const own = shown?.words?.sign;
+  show({ picks: [next], label: next.shortAddress, rivals: [next, ...others, now], typed: made, ...(own && { words: { address: next.shortAddress, sign: own } }) });
 });
 tapped('[data-done]', () => {
   said.textContent = '';
@@ -918,7 +928,8 @@ host.addEventListener('click', (e) => {
   }
   if (state === 'busy') return;
   const on = globe.part(e.clientX, e.clientY);
-  if (on === 'plate' && state !== 'sent') openSearch();
+  if (on === 'plate' && state === 'shown') openSign();
+  else if (on === 'plate' && state !== 'sent') openSearch();
   else if (on) void swing();
 });
 
@@ -1164,13 +1175,14 @@ function openSearch(): void {
 }
 tapped('[data-open]', (b) => {
   if (b.dataset.open === 'search') openSearch();
+  else if (b.dataset.open === 'sign') openSign();
   else {
     about.showModal();
     tellHouse();
   }
 });
 tapped('[data-close]', (b) => { b.closest('dialog')?.close(); });
-[search, about, sheet, keeping].forEach((d) => {
+[search, about, sheet, signing, keeping].forEach((d) => {
   // a tap beside the sheet, not one that only ended there
   const beside = (e: MouseEvent) => {
     const { left, right, top, bottom } = d.getBoundingClientRect();
@@ -1181,6 +1193,50 @@ tapped('[data-close]', (b) => { b.closest('dialog')?.close(); });
   d.addEventListener('click', (e) => { if (began && beside(e)) d.close(); });
 });
 search.addEventListener('close', () => { closeList(); });
+
+// ---- the plate ----
+
+/** Writes on the plate what its maker has put there, else the address. */
+function namePlate(): void {
+  const label = shown?.words?.sign || addressed;
+  globe?.name(label);
+  host.dataset.shown = label;
+  // what an emptied plate goes back to
+  sign.placeholder = addressed;
+}
+function openSign(): void {
+  if (!shown) return;
+  sign.value = shown.words?.sign || addressed;
+  signing.showModal();
+  sign.focus();
+  sign.select();
+}
+sign.addEventListener('input', () => {
+  if (!shown) return;
+  const text = clean(sign.value, LONGEST.sign);
+  // a name makes the globe theirs, and does not say that it is the right building
+  made = signed = true;
+  // an empty one is not in the link
+  shown = { ...shown, words: { ...shown.words, sign: text === addressed ? '' : text } };
+  namePlate();
+  // not at every letter: a browser refuses an address bar that changes too often
+  clearTimeout(writing);
+  writing = window.setTimeout(keepSign, 400);
+});
+function keepSign(): void {
+  clearTimeout(writing);
+  if (signed) keep({});
+  signed = false;
+}
+signing.addEventListener('close', keepSign);
+need<HTMLFormElement>('[data-sign-form]').addEventListener('submit', (e) => {
+  e.preventDefault();
+  signing.close();
+});
+tapped('[data-elsewhere]', () => {
+  signing.close();
+  openSearch();
+});
 
 // ---- what is known of the house ----
 

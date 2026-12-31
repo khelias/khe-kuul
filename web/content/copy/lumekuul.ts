@@ -14,7 +14,10 @@ export const lumekuul = {
   write: 'Kirjuta oma aadress',
   random: 'Näita suvalist maja',
   own: 'Pane oma maja lumekuuli',
-  rename: 'Muuda aadressi',
+  /** what the plate says, in the maker's own words, and from there the way to another address */
+  sign: 'Mis sildile kirjutada?',
+  resign: 'Muuda silti',
+  elsewhere: 'Otsi teine aadress',
   field: 'Aadress',
   hint: 'Näiteks Männi tee 7',
   suggestions: 'Leitud aadressid',
@@ -32,7 +35,7 @@ export const lumekuul = {
   whatPhone: 'Raputa telefoni, siis näed, mis lume all on.',
   whatTap: 'Puuduta kuuli, siis näed, mis lume all on.',
   /** on the plate until then */
-  who: 'Kes siin elab?',
+  who: 'Mis siin peidus on?',
   real: 'See maja on päriselt olemas.',
   fix: 'Kohenda maja',
   other: 'Vale maja?',
@@ -128,7 +131,7 @@ export const lumekuul = {
   aboutLink: [
     'Aadressi, maja, puude, tänavate ja kruntide andmed küsib sinu brauser otse riigilt: aadressiandmete süsteemist, ehitisregistrist ning Maa- ja Ruumiametist. Meie serverisse jõuab sellest ainult see, millises 500 × 500 meetri ruudus maja asub, ja seda me ei salvesta.',
     'Loeme kokku, mitu korda leht avatakse, kust siia tullakse, mitu lumekuuli tehakse ja kas uks jäi sellele küljele, kuhu me selle panime. Seda, kes lehel käib, me ei jälgi.',
-    'Kui vajutad „Jaga“, paneb sinu brauser maja, aadressi, nime ja sõnad lukku ning meie server hoiab neid lukustatult, et link oleks lühike. Võti on ainult lingis: meie neid lugeda ei saa, aga igaüks, kes lingi saab, näeb kõike.',
+    'Kui vajutad „Jaga“, paneb sinu brauser maja, aadressi, sildi, nime ja sõnad lukku ning meie server hoiab neid lukustatult, et link oleks lühike. Võti on ainult lingis: meie neid lugeda ei saa, aga igaüks, kes lingi saab, näeb kõike. Aadress läheb kaasa ka siis, kui sildil on midagi muud.',
     'Lühike link avaneb ka aastate pärast. Kui soovid, et me selle kuuli kustutaksime, saada link aadressil info@khe.ee.',
     'Sinu tehtud lumekuulide loend on ainult selles brauseris.',
   ],

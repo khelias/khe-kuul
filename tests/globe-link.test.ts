@@ -99,10 +99,10 @@ describe('a link to a globe', () => {
     const long = toLink({
       ...kept, code: '199900001', trees: true, front: 359, homes: MOST_HOMES, lit: Array.from({ length: MOST_LIT }, () => wall), yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
       changes: { ...NO_CHANGES, door: wall, gone: many, added: many, open: Array.from({ length: MOST_OPEN }, () => wall), doors: Array.from({ length: MOST_DOORS }, () => ({ ...wall, kind: 1, paint: 1 })), panes: Array.from({ length: MOST_PANES }, () => ({ ...wall, kind: 1 })) },
-      words: { address: '🎆'.repeat(80), from: '🎆'.repeat(30), words: '🎆'.repeat(80) },
+      words: { address: '🎆'.repeat(80), from: '🎆'.repeat(30), words: '🎆'.repeat(80), sign: '🎆'.repeat(80) },
     }, COLOURS);
     const back = fromLink(long, COLOURS);
-    expect([back?.words?.words, back?.changes.doors.length, back?.changes.panes.length, back?.front, back?.homes, back?.lit?.length]).toEqual(['🎆'.repeat(80), MOST_DOORS, MOST_PANES, 359, MOST_HOMES, MOST_LIT]);
+    expect([back?.words?.words, back?.words?.sign, back?.changes.doors.length, back?.changes.panes.length, back?.front, back?.homes, back?.lit?.length]).toEqual(['🎆'.repeat(80), '🎆'.repeat(80), MOST_DOORS, MOST_PANES, 359, MOST_HOMES, MOST_LIT]);
   });
 
   it('keeps the homes of a row house and what is lit, and has none when it says nothing or nonsense of them', () => {

@@ -30,6 +30,13 @@ describe('the words that go with a globe', () => {
     expect(toLink({ ...at, words: { from: ' ', words: '' } }, paints)).toBe('#iCNjw5tR');
   });
 
+  it('may have a plate of their own, and the address goes on beside it', () => {
+    const own = { ...words, sign: 'Vanaema juures' };
+    expect(fromLink(toLink({ ...at, words: own }, paints), paints)).toEqual({ ...at, words: own });
+    // an emptied plate leaves the link as it was
+    expect(toLink({ ...at, words: { ...words, sign: '' } }, paints)).toBe(toLink({ ...at, words }, paints));
+  });
+
   it('are left out when they are not whole, and the house still opens', () => {
     const link = toLink({ ...at, words }, paints);
     for (const broken of [link.slice(0, -1), `${link}x`, link.slice(0, 12), '#iCNjw5tR-', '#iCNjw5tR-%20', '#iCNjw5tR-<b>', `#iCNjw5tR-${'z'.repeat(2100)}`]) {
@@ -50,7 +57,7 @@ describe('the words that go with a globe', () => {
     expect(clean('a' + '\u0301\u0302\u200d'.repeat(20), 80).length).toBeLessThan(5);
     expect(clean('❤️ 👨‍👩‍👧 🏃🏽‍♀️', 80)).toBe('❤️ 👨‍👩‍👧 🏃🏽‍♀️');
     expect([...clean('🎆'.repeat(200), 80)]).toHaveLength(80);
-    const long = fromTail('x', toTail('x', { address: 'õ'.repeat(500), from: '🎆'.repeat(500), words: 'ä'.repeat(500), frame: '1'.repeat(500), trees: '1'.repeat(500), yard: '1'.repeat(500), doors: '1'.repeat(500), panes: '1'.repeat(500), front: '1'.repeat(500), homes: '1'.repeat(500), lit: '1'.repeat(500) }));
+    const long = fromTail('x', toTail('x', { address: 'õ'.repeat(500), from: '🎆'.repeat(500), words: 'ä'.repeat(500), frame: '1'.repeat(500), trees: '1'.repeat(500), yard: '1'.repeat(500), doors: '1'.repeat(500), panes: '1'.repeat(500), front: '1'.repeat(500), homes: '1'.repeat(500), lit: '1'.repeat(500), sign: 'š'.repeat(500) }));
     expect(Object.entries(long).map(([k, v]) => [k, [...String(v)].length])).toEqual(Object.entries(LONGEST));
   });
 

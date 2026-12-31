@@ -6,6 +6,8 @@ import { fromDigits, toDigits } from './digits.ts';
 export interface Words {
   /** as the maker saw it: looked up again by its building it may come out as another one of the same house */
   address?: string;
+  /** what its maker has put on the plate in place of the address */
+  sign?: string;
   from?: string;
   words?: string;
 }
@@ -28,10 +30,10 @@ export interface Tail extends Words {
 }
 
 /** What a field is called in a link. A number is never used again for something else; one that is not here is skipped. */
-const FIELDS = { address: 1, from: 2, words: 3, frame: 4, trees: 5, yard: 6, doors: 10, panes: 11, front: 12, homes: 13, lit: 14 } as const;
+const FIELDS = { address: 1, from: 2, words: 3, frame: 4, trees: 5, yard: 6, doors: 10, panes: 11, front: 12, homes: 13, lit: 14, sign: 15 } as const;
 type Field = keyof typeof FIELDS;
 /** Characters that each may have. */
-export const LONGEST: Record<Field, number> = { address: 80, from: 30, words: 80, frame: 2, trees: 1, yard: 8, doors: 24, panes: 180, front: 3, homes: 1, lit: 64 };
+export const LONGEST: Record<Field, number> = { address: 80, from: 30, words: 80, frame: 2, trees: 1, yard: 8, doors: 24, panes: 180, front: 3, homes: 1, lit: 64, sign: 80 };
 const NAMES = Object.keys(FIELDS) as Field[];
 
 /** An emoji may be joined to the next one by a sign that is not seen; every other such sign goes, and what turns the writing around. */

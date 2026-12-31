@@ -19,10 +19,11 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - Numbered fields after a dash carry the address as chosen, a name and a line of words
   (`globe/words.ts`), the frames' colour, real trees, who is in the yard (`globe/company.ts`), more
   doors and windows of their own kind (10 and 11), the compass bearing of the side in front (12),
-  the homes of a row house and what is lit (13 and 14, kept but not drawn yet). 7 and 9 are promised
-  to the neighbourhood, whose own window is in 14, so 8 stays unused. A link without a field means
-  what it meant before the field: pale frames, invented trees, one snowman, one door, equal windows,
-  a long side in front (`sideOf`). The words are anybody's text: only ever written as text, and shown as the sender's.
+  the homes of a row house and what is lit (13 and 14, kept but not drawn yet), and what the plate says
+  in place of the address (15), which stays in the link beside it. 7 and 9 are promised to the
+  neighbourhood, whose own window is in 14, so 8 stays unused; 16 to houses made by hand. A link without
+  a field means what it meant before the field: pale frames, invented trees, one snowman, one door,
+  equal windows, a long side in front (`sideOf`). The words are anybody's text: only ever written as text, and shown as the sender's.
 - A short link is `#1-` and a key ([ADR-001](docs/decisions/001-a-short-link-opens-a-locked-text.md)):
   made while the "Jaga" sheet is open, and the long one goes when it is not ready, counted as
   `long`. The maker's own address bar and shelf (`globe/shelf.ts`) keep the long one.

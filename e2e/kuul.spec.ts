@@ -392,6 +392,71 @@ test('a register that does not answer at first is asked once more before the hou
   expect((await keptIn(page))?.facts?.floors).toBe(Number(record.ehitis.ehitisePohiandmed.maxKorrusteArv));
 });
 
+test('the plate says what its maker writes there, also to who gets the globe, and the address again once that is wiped off', async ({ page }) => {
+  await open(page);
+  await home(page);
+  /** Taps the brass itself: it is a drawing, so by where it is. */
+  const tapPlate = async () => {
+    const box = await page.locator('[data-globe] canvas').boundingBox();
+    if (!box) throw new Error('no globe');
+    const sheet = page.getByRole('dialog', { name: 'Mis sildile kirjutada?' });
+    for (let y = 0.45; y < 0.9 && !(await sheet.isVisible()); y += 0.03) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height * y);
+      await page.waitForTimeout(50);
+    }
+    await expect(sheet).toBeVisible();
+  };
+  const sign = page.getByLabel('Mis sildile kirjutada?');
+  await tapPlate();
+  await expect(sign.last()).toHaveValue('Männi tee 7');
+  await page.keyboard.type('Vanaema juures');
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Vanaema juures');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  /** The link follows the letters a little later. */
+  const words = () => expect.poll(async () => (await keptIn(page))?.words);
+  await words().toEqual({ address: 'Männi tee 7', sign: 'Vanaema juures' });
+
+  const link = await page.evaluate(() => location.hash);
+  await open(page, 'ok', link, true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Vanaema juures');
+  // putting it right and sending it back leaves the plate as it came
+  await reveal(page);
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Valmis').click();
+  await words().toEqual({ address: 'Männi tee 7', sign: 'Vanaema juures' });
+
+  await tapPlate();
+  await page.keyboard.press('Backspace');
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await page.getByRole('button', { name: 'Otsi teine aadress' }).click();
+  await expect(page.getByRole('combobox', { name: 'Aadress' })).toBeFocused();
+  await words().toEqual({ address: 'Männi tee 7' });
+});
+
+test('a long address stays whole under the plate, and a link that comes while it is open is not written over', async ({ page }) => {
+  const long = 'Tallinna maantee 12 // Pärnu maantee 34-5';
+  await open(page, 'ok', toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address: long } }, paints));
+  await reveal(page);
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Valmis').click();
+  await page.locator('[data-open="sign"]').press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Backspace');
+  await expect(globe(page)).toHaveAttribute('data-shown', long.slice(0, -1));
+  await page.keyboard.type('5');
+  await expect(globe(page)).toHaveAttribute('data-shown', long);
+  await expect.poll(async () => (await keptIn(page))?.words).toEqual({ address: long });
+
+  await page.keyboard.type('6');
+  // the next house never comes, so only the sheet could write to the address bar
+  await page.route('**/api/eelvaade/**', () => undefined);
+  await page.evaluate((hash) => { location.hash = hash; }, NOWHERE);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => location.hash)).toBe(NOWHERE);
+});
+
 test('what is written after the link was copied takes back that it is', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
@@ -697,8 +762,14 @@ test('an address with several buildings shows its largest home, and the others b
   await home(page);
   const x = async () => (await keptIn(page))?.x;
   expect(await x()).toBe(500250);
+  // a plate that is written does not say that the building is the right one, and goes along to the next
+  await page.locator('[data-open="sign"]').press('Enter');
+  await page.keyboard.type('Vanaema juures');
+  await page.keyboard.press('Enter');
   await button(page, 'Vale maja?').click();
   await expect.poll(x).toBe(500264);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Vanaema juures');
+  expect((await keptIn(page))?.words).toEqual({ address: 'Männi tee 7', sign: 'Vanaema juures' });
   await expect(button(page, 'Vale maja?')).toBeVisible();
   await button(page, 'Vale maja?').click();
   await expect.poll(x).toBe(500250);

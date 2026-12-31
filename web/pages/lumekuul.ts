@@ -118,7 +118,7 @@ export function render(): string {
 <h1>${esc(t.title)}</h1>
 <div class="card" data-card hidden><p class="got">${esc(t.got)}</p><p class="said" data-words></p><p class="from" data-from></p></div>
 <div class="globe" data-globe><div class="still"><img src="/ootab.webp" alt="" width="1100" height="1100"><div class="falling"><i></i><i></i><i></i></div></div></div>
-<button type="button" class="rename" data-open="search">${esc(t.rename)}</button>
+<button type="button" class="rename" data-open="sign">${esc(t.resign)}</button>
 <div class="bottom">
 <p class="status" role="status" data-status data-failed="${esc(t.failed)}"></p>
 <button type="button" class="other" data-other hidden>${esc(t.other)}</button>
@@ -226,6 +226,16 @@ ${yard}
 <button type="button" data-random>${icon('dice')}${esc(t.anywhere)}</button>
 ${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('house')}${esc(p.name)}</button>`).join('\n')}
 </div>
+</dialog>
+<dialog class="search sign" data-dialog="sign" aria-labelledby="silt">
+<form data-sign-form>
+<label for="sildil" id="silt">${esc(t.sign)}</label>
+<input type="text" id="sildil" maxlength="${String(LONGEST.sign)}" autocomplete="off" enterkeyhint="done" data-sign>
+<div class="two">
+<button type="button" class="quiet" data-elsewhere>${icon('lens')}${esc(t.elsewhere)}</button>
+<button type="submit" class="wide">${esc(t.done)}</button>
+</div>
+</form>
 </dialog>
 <dialog class="about" data-dialog="share" aria-labelledby="jaga">
 <div class="head"><h2 id="jaga" tabindex="-1" autofocus>${esc(t.share)}</h2><button type="button" class="cross" data-close aria-label="${esc(t.close)}">${icon('cross')}</button></div>
