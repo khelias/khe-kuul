@@ -35,11 +35,10 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   from a machine with the operator's wrangler login. It is the only way out: it tests the links
   before and opens them on the site after. `proov` has a database of its own and stays out of search.
 - It prints the version that was there. The way back is `npx wrangler rollback <version> --env ""`,
-  never past the first version that keeps which side is in front (`75350b79-7f62-4ee1-825f-6fc90f76e808`):
-  an older one shows a sent house from another side, or knows no short links. Once new houses get the four quiet colours
-  at the end of `paints`, never past the first version that reads those.
+  never past the first version that reads the four quiet colours at the end of `paints`
+  (`6d4bff4e-6456-43ed-b2ed-07001b50136b`): links with them do not open in an older one.
 - What a link may newly hold, a colour too, is read by one live version before the next one writes it: else the
-  way back leaves sent links that do not open.
+  way back leaves sent links that do not open. `scripts/deploy.sh live <worktree>` takes that earlier commit of main.
 - `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,
   since each opens a globe. `node scripts/links.mjs <site> <other site>` tells whether two sites serve
   the same page.
