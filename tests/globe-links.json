@@ -400,5 +400,117 @@
     "sign": "Vanaema juures"
    }
   }
+ },
+ {
+  "version": "0d2f086",
+  "name": "row",
+  "link": "#Yjiq7cH2-Gl0MsJlkFeEbC5aB2xHZFmigSjiEcV570olAebeztznOP2",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": null,
+     "panes": null,
+     "door": null,
+     "paint": null,
+     "frame": 0
+    }
+   },
+   "front": 180,
+   "homes": 3,
+   "lit": "home",
+   "words": {
+    "address": "Koidula muuseum"
+   }
+  }
+ },
+ {
+  "version": "0d2f086",
+  "name": "row to the left",
+  "link": "#Yjiq7cH2-3ZcgKHArHzPMN73chX8D13sTbEZ8TOw2o3BCWa9bc",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": null,
+     "panes": null,
+     "door": null,
+     "paint": null,
+     "frame": 0
+    }
+   },
+   "front": 90,
+   "homes": 4,
+   "rowLeft": true,
+   "words": {
+    "address": "Koidula muuseum"
+   }
+  }
+ },
+ {
+  "version": "0d2f086",
+  "name": "own windows",
+  "link": "#Yjiq7cH2-5EOZmqtsEiAKtEvwAaV6X7QqfCUfhrn9fgRqLcxzYvkOpHrBYns11",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": null,
+     "panes": null,
+     "door": null,
+     "paint": null,
+     "frame": 0
+    }
+   },
+   "lit": [
+    {
+     "x": 1.5,
+     "y": 1.6,
+     "z": 4,
+     "nx": 0,
+     "nz": 1
+    },
+    {
+     "x": -1.5,
+     "y": 1.6,
+     "z": 4,
+     "nx": 0,
+     "nz": 1
+    }
+   ],
+   "words": {
+    "address": "Koidula muuseum"
+   }
+  }
  }
 ]
