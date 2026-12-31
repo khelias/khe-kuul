@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { faultsOf } from '../houses/fits.ts';
+import * as brandenburg from '../houses/brandenburg.ts';
 import { blueprint, name } from '../houses/mamma.ts';
 import { shapeOf, wallsOf, type Block, type Blueprint } from '../web/src/globe/handmade/blueprint.ts';
 import { fetchHandmade } from '../web/src/globe/handmade/index.ts';
@@ -17,6 +18,12 @@ describe('a building made by hand', () => {
   // people have links to it: a change in the snapshot is a change in what they were sent, so it is made only on purpose
   it('is drawn as it was sent', () => {
     expect({ name, radius: blueprint.radius, parts: drawnByHand(blueprint) }).toMatchSnapshot();
+  });
+
+  it('of the second form is drawn as it was sent', () => {
+    const { blueprint: gate, name: called } = brandenburg;
+    expect({ name: called, radius: gate.radius, parts: drawnByHand(gate) }).toMatchSnapshot();
+    expect(faultsOf(gate)).toEqual([]);
   });
 
   it('fits its glass, and what does not is told', () => {
