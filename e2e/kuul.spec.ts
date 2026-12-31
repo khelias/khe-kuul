@@ -1152,6 +1152,10 @@ test('of a sent row house the number of homes is put right, and a door that the 
   const both = await keptIn(page);
   expect(both).toMatchObject({ homes: 2, front: 180, changes: { doors: [{ x: 2.5, z: 4 }] } });
   expect(Math.abs((both?.changes.door?.x ?? 2.5) - 2.5)).toBeGreaterThan(1.8);
+  // taking a door away leaves the other homes theirs
+  await button(page, 'Võta ära').click();
+  await expect.poll(async () => (await keptIn(page))?.changes.doors.length).toBe(0);
+  expect((await keptIn(page))?.homes).toBe(2);
   // nor does one in the gable leave it
   const gable = { x: 6, y: 0, z: 0, nx: 1, nz: 0 };
   await page.goto('about:blank');
@@ -1172,7 +1176,15 @@ test('in a block one\'s own windows are told by a touch, and stay lit alone', as
   await button(page, 'Ainult meie kodu').click();
   await expect(page.getByText('Puuduta oma kodu aknaid.')).toBeVisible();
   await touchUntil(page, async () => Array.isArray((await kept())?.lit));
-  expect(await kept()).toMatchObject({ lit: [{}], changes: { gone: [], added: [] } });
+  const told = await kept();
+  expect(told).toMatchObject({ lit: [{}], changes: { gone: [], added: [] } });
+  // whoever gets the link has the same window lit
+  const { hash } = new URL(page.url());
+  const other = await page.context().newPage();
+  await open(other, 'ok', hash);
+  await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect((await keptIn(other))?.lit).toEqual(told?.lit);
+  await other.close();
   await button(page, 'Kõik põlevad').click();
   expect(await kept()).not.toHaveProperty('lit');
   await expect(page.getByText('Puuduta akent ja see kaob.')).toBeVisible();
