@@ -20,7 +20,8 @@ already sent are at the root and open for ever.
 3. **Nobody is moved.** The page does not go by the browser's language, and
    the switch in the header stores no choice, unlike khe.ee's (its point 3): a
    sent link always opens what its sender saw. The switch keeps the globe and
-   whose it is.
+   whose it is. Only `?lang`, which the menu of KHE's other pages adds, opens
+   the page of that language; no link that is sent has it.
 4. **The sender's words stay as written,** and so do addresses.
 
 ## Alternatives considered

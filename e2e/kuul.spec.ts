@@ -355,6 +355,22 @@ test('the English page makes a globe whose link opens in English', async ({ page
   await expect(button(other, 'Make your own globe')).toBeVisible();
 });
 
+test('the menu of KHE\'s other pages opens the globe in their language, and is counted once', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); });
+  const counted: string[] = [];
+  await page.route('**/api/n/*', (r) => { counted.push(new URL(r.request().url()).pathname); return r.fulfill({ status: 204 }); });
+  await open(page, 'ok', '?lang=en');
+  await expect(button(page, 'Find a house in Estonia')).toBeVisible();
+  await expect.poll(() => page.url()).toMatch(/\/en\/$/);
+  await page.goto('about:blank');
+  await page.goto('/en/?lang=et');
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('/?lang=et');
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await expect.poll(() => counted).toEqual(['/api/n/opened', '/api/n/opened', '/api/n/opened']);
+});
+
 test('one\'s own globe stays one\'s own in the other language, also after "Back"', async ({ page }) => {
   await open(page);
   await home(page);

@@ -2,6 +2,13 @@
 // script (src/islands/lumekuul.ts) takes over from here; if it never comes, that is said.
 (function () {
   var root = document.documentElement;
+  // the menu of KHE's other pages says with ?lang which language they are in; what people send never has it
+  var asked = /[?&]lang=(et|en)(?:&|$)/.exec(location.search);
+  if (asked && asked[1] !== root.lang) {
+    root.dataset.leaves = '';
+    location.replace((asked[1] === 'en' ? '/en/' : '/') + location.search + location.hash);
+    return;
+  }
   // from the page in the other language, by its switch: whose the globe is comes along, as after a reload
   try {
     var over = JSON.parse(sessionStorage.getItem('over'));
