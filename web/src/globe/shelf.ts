@@ -5,6 +5,9 @@ export interface Globe {
   house: string;
   label: string;
   link: string;
+  /** whether a hand has put its front door where it is, and else the side that was offered; not known of one from before */
+  placed?: boolean;
+  offered?: number | undefined;
 }
 
 /** The page is alone on its address, so a short name does. */

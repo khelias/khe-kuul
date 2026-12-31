@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sideOf } from '../web/src/globe/place.ts';
-import { addDoor, doorBeside, doorCount, doorUnderTouch, moveDoor, pinned, removeDoor, toggleWindow } from '../web/src/globe/repair.ts';
+import { MOST as MOST_PUT, addDoor, doorBeside, doorCount, doorUnderTouch, moveDoor, pinned, removeDoor, toggleWindow } from '@khelias/geo/house/repair';
 import { doorAt, doorsOf, NO_CHANGES, standing, USUAL, wallsOf, windowsOf, type Changes, type Fittings, type OnWall, type Wall } from '@khelias/geo/house/shape';
-import { fromLink, toLink } from '../web/src/globe/link.ts';
+import { fromLink, MOST, MOST_DOORS, MOST_OPEN, toLink } from '../web/src/globe/link.ts';
 import { house } from '@khelias/geo/house/fixture';
 
 const STOREY = 2.9;
@@ -19,6 +19,12 @@ const facing = (walls: readonly Wall[], nx: number, nz: number): Wall => {
   return wall;
 };
 const key = (w: OnWall) => [w.x, w.y, w.z].map((v) => v.toFixed(2)).join(' ');
+
+it('nobody can put right more than a link holds', () => {
+  expect(MOST_PUT.windows).toBeLessThanOrEqual(MOST);
+  expect(MOST_PUT.doors).toBeLessThanOrEqual(MOST_DOORS);
+  expect(MOST_PUT.open).toBeLessThanOrEqual(MOST_OPEN);
+});
 
 describe('the front door put right by hand', () => {
   const now = fittings();

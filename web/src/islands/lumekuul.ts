@@ -15,15 +15,15 @@ import { isShort, lengthen, shorten } from '../globe/short.ts';
 import { fetchMap, readTrees } from '../globe/trees.ts';
 import type { Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
-import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '../globe/repair.ts';
+import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
 import type { Stage, Touch } from '../globe/scene.ts';
 import { seeded } from '@khelias/geo/house/random';
 import { readAreas, readFacts, readRecord, type HouseFacts } from '@khelias/geo/house/register';
 import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias/geo/house/shape';
 import { askAround } from '@khelias/geo/state/around';
-import { extractFacts, fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
+import { fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
 import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
-import { buildLod1Fallback } from '@khelias/geo/state/lod1';
+import { fromRegister } from '@khelias/geo/state/lod1';
 import { EDGE_MARGIN_M, HOME_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding, wholeCode } from '@khelias/geo/state/select';
 import type { AddressPick, TileBuilding } from '@khelias/geo/state/types';
 
@@ -157,6 +157,8 @@ let rivals: readonly AddressPick[] = [];
 
 /** The side that was guessed to be in front of the house that is there, until it is counted whether it was right. */
 let offered: number | undefined;
+/** Whether a hand has put its front door where it is: until then a touch moves that door, afterwards it brings one more. */
+let placed = false;
 
 /** Whether somebody has made the house in the globe theirs, by its address or by putting it right, and not only looked at it. */
 let made = false;
@@ -178,7 +180,7 @@ const stage = files.then((scene) => {
 stage.catch(() => { tell(t.failed); });
 
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
-const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null });
+const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed });
 const nameOnShelf = ({ code, x, y }: Kept) => code || `${String(x)} ${String(y)}`;
 function keep(change: Partial<Kept>): void {
   if (!shown) return;
@@ -188,7 +190,7 @@ function keep(change: Partial<Kept>): void {
   history.replaceState(standing(), '', whose === 'sent' && cameBy ? `#${cameBy}` : link);
   // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
   document.querySelector('link[rel="canonical"]')?.remove();
-  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.address ?? t.nameless, link });
+  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.address ?? t.nameless, link, placed, offered });
 }
 
 /** The kinds that can be chosen, as their buttons and a house's style name them. */
@@ -222,7 +224,7 @@ function showDoors(): void {
   const fittings = globe?.fittings();
   const count = fittings ? doorCount(fittings) : 0;
   need<HTMLElement>('[data-less-door]').hidden = count < 2;
-  need<HTMLElement>('[data-door-hint]').textContent = count < 2 ? t.doorHint : t.doorsHint;
+  need<HTMLElement>('[data-door-hint]').textContent = count > 1 ? t.doorsHint : placed || count === 0 ? t.doorHint : t.doorFirst;
   // with one door there is nothing to tell apart
   globe?.mark(state === 'edit' && part === 'door' && count > 1 ? picked : null);
 }
@@ -433,23 +435,6 @@ async function nameOf(code: string, signal: AbortSignal): Promise<string> {
   return picks?.find((p) => p.ehrCode === code)?.shortAddress ?? t.nameless;
 }
 
-/** The register's outline with a flat roof, for a house the state's 3D shapes do not have. */
-function fromRegister(pick: AddressPick, record: EhrBuildingPayload | null): TileBuilding | null {
-  const facts = record && extractFacts(record);
-  const m = facts && buildLod1Fallback(pick.shortAddress, facts);
-  if (!m) return null;
-  // its middle, as in the tiles; the address may point at its door
-  const middle = (i: 0 | 1) => {
-    const along = (facts.footprintRing ?? []).map((p) => p[i]);
-    return (Math.min(...along) + Math.max(...along)) / 2;
-  };
-  const { northDeg, roofFaces, size, walls, wallAo, sokkel, roofs, fascia, footprint } = m;
-  return {
-    etak: pick.ehrCode, ehr: pick.ehrCode, ads: pick.adsOid, tyyp: 10, als: '', x: middle(0), y: middle(1), h: m.height,
-    northDeg, roofFaces, size, walls, wallAo, sokkel, roofs, fascia, footprint,
-  };
-}
-
 /** The register does not know a house's colour, so each gets one that its walls may have, the same every time. */
 function ownColour(house: string, { finish, thatch, year }: HouseFacts): string {
   // reed roofs sit on bare timber
@@ -484,6 +469,9 @@ interface Wish {
   again?: boolean;
   /** nobody has seen it yet */
   sealed?: boolean;
+  /** what the page knew of its front door before a reload */
+  offered?: number | undefined;
+  placed?: boolean | undefined;
   /** the short link that it came by */
   short?: string;
 }
@@ -501,7 +489,7 @@ function countShown(own: boolean, { way, again }: Pick<Wish, 'way' | 'again'>): 
   }
 }
 
-/** What lies round a house is waited for this long after its shape. */
+/** What lies round a house is waited for this long after its shape; what comes later counts only while the rest is waited for. */
 const AROUND_MS = 300;
 /** and what was asked for at an address tells of a house up to this many metres from it. */
 const NEAR_M = 20;
@@ -588,7 +576,7 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 }
 
 /** Puts it into the globe; gives back what went wrong, or nothing. */
-async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, words: sent, way, typed = way === 'typed', rivals: same, again, short }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
+async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
   const [first] = picks;
   if (!first) return t.noAddress;
   // the register has a home's record under its building; a link is asked for as it always was
@@ -618,7 +606,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     lookedUp ??= await recordOf(first.ehrCode);
     // a link has a number only for a house that the register knew: silence is no reason to show its neighbour instead
     if (!lookedUp && !way && !typed) return t.busy;
-    main = fromRegister({ ...first, ehrCode: wholeCode(first.ehrCode) }, lookedUp);
+    main = fromRegister(first, lookedUp);
     outlined = !!main;
   }
   // the nearest building is not the one whose number is known
@@ -675,7 +663,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   // the address as it was chosen: looked up by its building it may come out as another one of the same house
   const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
   shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(faces !== undefined && { front: faces }), ...(together && { words: together }) };
-  offered = lies ? faces : undefined;
+  offered = lies ? faces : before;
+  placed = put ?? wished.door !== null;
   known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };
   tellHouse();
   countShown(from !== 'sent', { way, again });
@@ -704,9 +693,9 @@ function open(): boolean {
   if (!kept && !isShort(short)) return false;
   for (const d of [search, about, sheet, keeping]) d.close();
   clearTimeout(writing);
-  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean } | null;
+  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean } | null;
   const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
-  const how = { again: before !== null, sealed: !before || before.sealed === true };
+  const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered, placed: before?.placed };
   const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how });
   if (kept) show(wished(kept), from);
   else void openShort(short, from, how.sealed, wished);
@@ -807,7 +796,11 @@ tapped('[data-shake]', () => { void swing(); });
 
 let part = 'walls';
 /** What a tap on the house does in each part of the panel, and what is said where it cannot. */
-const repairs = new Map([['windows', { fix: toggleWindow, not: t.noWindow }], ['open', { fix: toggleOpen, not: t.noOpen }]]);
+type Repair = (house: Parameters<typeof toggleWindow>[0] & Parameters<typeof toggleOpen>[0], now: Changes, spot: Touch) => Changes | null;
+const repairs = new Map<string, { fix: Repair; not: string }>([
+  ['windows', { fix: (house, now, spot) => toggleWindow(house, now, spot), not: t.noWindow }],
+  ['open', { fix: (house, now, spot) => toggleOpen(house, now, spot, globe?.guessed()), not: t.noOpen }],
+]);
 function turnToPart(next: string): void {
   part = next;
   all('[data-tab]').forEach((o) => { o.setAttribute('aria-pressed', String(o.dataset.tab === part)); });
@@ -831,6 +824,8 @@ tapped('[data-edit]', putRight);
 tapped('[data-adopt]', () => {
   if (!shown) return;
   whose = 'mended';
+  // the sender may only have been offered that door, and who lives there knows better
+  placed = false;
   const address = shown.words?.address;
   keep({ words: address ? { address } : {} });
   tell('');
@@ -867,12 +862,18 @@ function repaired(changes: Changes | null, not: string): void {
   said.textContent = '';
   change(changes);
 }
-/** A touch while the doors are put right, as with the windows: a bare wall gets one more. A door is picked by it, and one that is
- * too near for another beside it comes to the touch. */
+/** A touch while the doors are put right: the first one says where the front door is, then, as with the windows, a bare wall gets
+ * one more. A door is picked by it, and one that is too near for another beside it comes to the touch. */
 function tapDoor(fittings: Fittings, now: Changes, spot: Touch | null): void {
   const which = spot && doorUnderTouch(fittings, spot);
   if (which !== null) {
     said.textContent = '';
+    // a touch on the offered door says that it is right
+    if (!placed) {
+      placed = true;
+      keep({});
+      showDoors();
+    }
     if (which !== picked) pickDoor(which);
     return;
   }
@@ -880,11 +881,15 @@ function tapDoor(fittings: Fittings, now: Changes, spot: Touch | null): void {
     say(said, t.missed);
     return;
   }
-  const near = doorBeside(fittings, spot);
-  const changes = near === null ? addDoor(fittings, now, spot, pickedLook()) : moveDoor(fittings, now, spot, near);
-  // the last one, unless it became the front door
-  if (changes) picked = near ?? (changes.doors === now.doors ? 0 : changes.doors.length);
-  repaired(changes, near === null && doorCount(fittings) > MOST_DOORS ? t.enoughDoors : t.noDoor);
+  // the only door goes to where somebody says it is, from another side too
+  const moves = doorBeside(fittings, spot) ?? (!placed && doorCount(fittings) === 1 && now.doors.length === 0 ? 0 : null);
+  const changes = moves === null ? addDoor(fittings, now, spot, pickedLook()) : moveDoor(fittings, now, spot, moves);
+  if (changes) {
+    // the last one, unless it became the front door
+    picked = moves ?? (changes.doors === now.doors ? 0 : changes.doors.length);
+    placed = true;
+  }
+  repaired(changes, moves === null && doorCount(fittings) > MOST_DOORS ? t.enoughDoors : t.noDoor);
 }
 function tapHouse(x: number, y: number): void {
   const fittings = globe?.fittings();
@@ -901,7 +906,7 @@ function tapHouse(x: number, y: number): void {
     say(said, t.missed);
     return;
   }
-  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot, globe.guessed()), repair.not);
+  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot), repair.not);
 }
 
 let down: { x: number; y: number; at: number } | null = null;
@@ -985,6 +990,8 @@ tapped('[data-send]', () => {
     if (!short) count('long');
     if (offered !== undefined) count(shown?.front === offered ? 'front' : 'turned');
     offered = undefined;
+    // nor is it told again after a reload
+    keep({});
   };
   void offer({ title: t.shareText, url, text: [greeting(), t.sendText].filter(Boolean).join(' ') }).then(async (went) => {
     if (went === 'taken') {
@@ -1253,13 +1260,13 @@ const mine = need<HTMLElement>('[data-mine]');
 function showMine(): void {
   const all = globes();
   mine.hidden = need<HTMLElement>('[data-has-mine]').hidden = all.length === 0;
-  need<HTMLElement>('[data-made]').replaceChildren(...all.map(({ house, label, link }) => {
+  need<HTMLElement>('[data-made]').replaceChildren(...all.map(({ house, label, link, placed, offered }) => {
     const [row, go, away] = [document.createElement('li'), document.createElement('button'), document.createElement('button')];
     go.type = away.type = 'button';
     go.textContent = label;
     go.addEventListener('click', () => {
       void phone.ask();
-      history.pushState({ mine: true, back: false, sealed: false }, '', link);
+      history.pushState({ mine: true, back: false, sealed: false, placed, offered }, '', link);
       if (!open()) refuse();
     });
     away.className = 'cross';

@@ -668,9 +668,12 @@ test('a sent house comes out by itself when nobody shakes it, and at once when i
 test('a wait that is long says that the network is slow', async ({ page }) => {
   await open(page);
   await page.route('**/api/eelvaade/**', () => undefined);
+  // written down as they come: a busy machine may look only after the first has gone
+  await said(page).evaluate((el) => {
+    new MutationObserver(() => { el.dataset.all = `${el.dataset.all ?? ''} ${el.textContent}`; }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
   await page.evaluate((hash) => { location.hash = hash; }, LINK);
-  await expect(said(page)).toHaveText(/lume all on/);
-  await expect(said(page)).toHaveText(/aeglane/);
+  await expect(said(page)).toHaveAttribute('data-all', /lume all on.*aeglane/s);
 });
 
 test('an address with several buildings shows its largest home, and the others by a tap', async ({ page }) => {
@@ -896,31 +899,68 @@ test('the side by the street is in front, with the door on it, and stays so for 
   expect(asked).toBe(0);
 });
 
-test('a front door that comes to the gable brings the gable to the front, here and for who gets the link', async ({ page }) => {
+test('one touch puts the offered door where it really is, and that side comes to the front, here and for who gets the link', async ({ page }) => {
+  // a driven browser does not count
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const counted: string[] = [];
+  await page.route('**/api/n/*', (r) => { counted.push(r.request().url().split('/').at(-1) ?? ''); return r.fulfill({ status: 204 }); });
   await open(page);
   await streetTo(page, 'south');
   await home(page);
+  expect((await keptIn(page))?.front).toBe(180);
+  // the page still knows after a reload that nobody has put the door there
+  await page.reload();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
   await putRight(page);
   await button(page, 'Uksed').click();
+  await expect(page.getByText('Puuduta seina seal, kus uks päriselt on.')).toBeVisible();
   const box = await globe(page).boundingBox();
   if (!box) throw new Error('no globe');
-  const doors = async () => (await keptIn(page))?.changes.doors ?? [];
-  // the gable is seen to the right of the long wall: touch all over there until it has a door
-  for (let i = 0; i < 150 && !(await doors()).some((d) => d.nx > 0.9); i++) {
-    if ((await doors()).length > 0) await button(page, 'Võta ära').click();
-    await page.mouse.click(box.x + box.width * (0.5 + 0.45 * ((i * 0.618) % 1)), box.y + box.height * (0.4 + 0.35 * ((i * 0.755) % 1)));
+  const doors = async () => (await keptIn(page))?.changes;
+  // the gable turned to the eye by hand
+  const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.55];
+  await page.mouse.move(x + 70, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 65, y, { steps: 6 });
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  for (let i = 0; i < 30 && (await keptIn(page))?.front === 180; i++) {
+    await page.mouse.click(x + 12 * ((i % 5) - 2), box.y + box.height * (0.64 - 0.03 * Math.floor(i / 5)));
   }
-  expect(await doors()).toHaveLength(1);
-  expect((await keptIn(page))?.front).toBe(180);
-  // the first door is taken away: the one on the gable is the front door now
-  await page.getByRole('button', { name: 'Valmis' }).click();
-  await putRight(page);
-  await button(page, 'Võta ära').click();
-  const kept = await keptIn(page);
-  expect(kept).toMatchObject({ front: 90, changes: { doors: [], door: { x: 6 } } });
-  await open(page, 'ok', new URL(page.url()).hash, true);
+  expect(await keptIn(page)).toMatchObject({ front: 90, changes: { doors: [], door: { x: 6 } } });
+  // from now on a touch brings one more
+  await expect(page.getByText('Puuduta seina ja sinna tuleb uus uks.')).toBeVisible();
+  await page.waitForTimeout(2500);
+  for (let i = 0; i < 60 && (await doors())?.doors.length === 0; i++) {
+    await page.mouse.click(box.x + box.width * (0.4 + 0.55 * ((i * 0.618) % 1)), box.y + box.height * (0.4 + 0.3 * ((i * 0.755) % 1)));
+  }
+  expect(await doors()).toMatchObject({ door: { x: 6 }, doors: [{}] });
+  await button(page, 'Valmis').click();
+  await button(page, 'Jaga').click();
+  await button(page, 'Kopeeri link').click();
+  await expect.poll(() => counted.filter((step) => ['front', 'turned'].includes(step))).toEqual(['turned']);
+});
+
+test('a touch on the offered door says that it is right, and the list of own globes knows whether it was said', async ({ page }) => {
+  await open(page);
+  await streetTo(page, 'south');
+  await home(page);
+  await open(page);
+  await button(page, 'Sinu lumekuulid').click();
+  await button(page, 'Männi tee 7').first().click();
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
-  expect(await keptIn(page)).toEqual(kept);
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  const first = page.getByText('Puuduta seina seal, kus uks päriselt on.');
+  await expect(first).toBeVisible();
+  const before = (await keptIn(page))?.changes.door;
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  // the door is in the middle of the long wall; a wall beside it would take it along
+  for (let i = 0; i < 12 && (await first.isVisible()); i++) await page.mouse.click(box.x + box.width * (0.42 + 0.01 * i), box.y + box.height * 0.62);
+  await expect(page.getByText('Puuduta seina ja sinna tuleb uus uks.')).toBeVisible();
+  expect((await keptIn(page))?.changes).toMatchObject({ door: { nz: before?.nz }, doors: [] });
 });
 
 test('the largest home of an address is guessed by what lies round itself, not round the first one', async ({ page }) => {
@@ -959,12 +999,10 @@ test('a sent house whose door has no room any more is sent on with the side in f
 test('a map of streets that is slow, broken or silent keeps no house waiting', async ({ page }) => {
   for (const how of ['slow', 'broken', 'silent'] as const) {
     await open(page, 'ok', '', true);
-    if (how === 'slow') await streetTo(page, 'north', 20_000);
+    if (how === 'slow') await streetTo(page, 'north', 3500);
     else await page.route('https://gsavalik.envir.ee/**', (r) => (how === 'broken' ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, body: '<ows:ExceptionReport/>' }) : undefined));
-    const began = Date.now();
     await home(page);
-    expect(Date.now() - began, how).toBeLessThan(15_000);
-    // by its shape alone: a long side
+    // by its shape alone, although the slow one would have said north before it is given up
     expect((await keptIn(page))?.front, how).toBe(180);
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   }

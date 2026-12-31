@@ -74,6 +74,7 @@ export const lumekuul = {
   men: 'Lumememmi',
   noOpen: 'Siin ei ole madalamat katust.',
   /** with one door, and with more; each is one line, for the button under it */
+  doorFirst: 'Puuduta seina seal, kus uks päriselt on.',
   doorHint: 'Puuduta seina ja sinna tuleb uus uks.',
   doorsHint: 'Puuduta ust, mida tahad muuta.',
   windowsHint: 'Puuduta akent ja see kaob. Puuduta seinal tühja kohta ja sinna tuleb aken.',
@@ -125,7 +126,7 @@ export const lumekuul = {
   aboutData: 'Mis andmed kuhu lähevad?',
   /** where the data comes from and what reaches us, what is counted, and what a link holds */
   aboutLink: [
-    'Aadressi, maja ja selle ümbruse andmed küsib sinu brauser otse riigilt: aadressiandmete süsteemist, ehitisregistrist ning Maa- ja Ruumiametist. Meie serverisse jõuab sellest ainult see, millises 500 × 500 meetri ruudus maja asub, ja seda me ei salvesta.',
+    'Aadressi, maja, puude, tänavate ja kruntide andmed küsib sinu brauser otse riigilt: aadressiandmete süsteemist, ehitisregistrist ning Maa- ja Ruumiametist. Meie serverisse jõuab sellest ainult see, millises 500 × 500 meetri ruudus maja asub, ja seda me ei salvesta.',
     'Loeme kokku, mitu korda leht avatakse, kust siia tullakse, mitu lumekuuli tehakse ja kas uks jäi sellele küljele, kuhu me selle panime. Seda, kes lehel käib, me ei jälgi.',
     'Kui vajutad „Jaga“, paneb sinu brauser maja, aadressi, nime ja sõnad lukku ning meie server hoiab neid lukustatult, et link oleks lühike. Võti on ainult lingis: meie neid lugeda ei saa, aga igaüks, kes lingi saab, näeb kõike.',
     'Lühike link avaneb ka aastate pärast. Kui soovid, et me selle kuuli kustutaksime, saada link aadressil info@khe.ee.',

@@ -308,5 +308,50 @@
    },
    "front": 217
   }
+ },
+ {
+  "version": "572a1ec",
+  "name": "offered",
+  "link": "#HCpLpwCRcu84LBpSHBm8WwnV-CzxJj4WhIuh8CKEEBrU8i82ICCyef8GN0nnMzH",
+  "opens": {
+   "code": "",
+   "x": 544566,
+   "y": 6589000,
+   "color": "#7d5f48",
+   "facts": {
+    "finish": "wood",
+    "cover": null,
+    "thatch": false,
+    "floors": 2,
+    "year": null,
+    "townHeat": false
+   },
+   "changes": {
+    "door": {
+     "x": 11,
+     "y": 0,
+     "z": -2.9,
+     "nx": 1,
+     "nz": 6.123233995736766e-17
+    },
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": null,
+     "panes": null,
+     "door": null,
+     "paint": null,
+     "frame": 0
+    }
+   },
+   "trees": true,
+   "front": 28,
+   "words": {
+    "address": "Roheline aas 3"
+   }
+  }
  }
 ]
