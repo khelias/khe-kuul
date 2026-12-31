@@ -12,6 +12,8 @@ export function faultsOf(house: Blueprint): string[] {
   const faults: string[] = [];
   if (![1, 2].includes(v)) faults.push('a form that the page does not know');
   // a file from another repo has not been through the type check
+  const what: unknown = house.what;
+  if (what !== undefined && what !== 'chip') faults.push('something that the page has no words for');
   const number: unknown = house.ehr;
   if (number !== undefined && !(typeof number === 'string' && /^\d{9}$/.test(number))) faults.push('a number that the register does not have');
   const later = [house.kinds, house.trees, ...blocks.flatMap((b) => [b.finish, b.ridge, b.low, b.covered]), ...panes.map((q) => q.kind), ...bits.map((b) => b.shines)];

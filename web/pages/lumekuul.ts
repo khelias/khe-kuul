@@ -295,7 +295,7 @@ ${names.places.map(([name], i) => `<button type="button" data-place="${String(i)
 <dialog class="about" data-dialog="about" aria-labelledby="mis-on-paris">
 <div class="head"><h2 id="mis-on-paris" tabindex="-1" autofocus>${esc(t.about)}</h2><button type="button" class="cross" data-close aria-label="${esc(t.close)}">${icon('cross')}</button></div>
 <div data-any>${told(t.aboutAny)}</div>
-<div data-by-hand hidden>${told(t.aboutByHand)}</div>
+<p data-by-hand hidden></p>
 <div data-house hidden>
 <div data-from-map>
 <canvas class="bare" width="1040" height="560" aria-hidden="true" data-bare></canvas>

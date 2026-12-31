@@ -19,6 +19,8 @@ may be sold. Links open the same house for ever.
    (`web/src/globe/handmade/blueprint.ts`). The globe draws it with its own snow,
    night and lit windows, so it changes with them. It may have the building's
    number, by which the page tells what the state's register says of the real one.
+   What is not a building, a poker chip so far, says so in `what`, and the page
+   has words of its own for it.
 2. **It is kept in our database,** table `houses`, under a name. A new one needs
    no change of code and no release. Only `scripts/house.mjs` writes, with the
    operator's login; the Worker reads.

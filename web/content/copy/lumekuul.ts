@@ -45,6 +45,8 @@ export const lumekuul = {
   real: 'See maja on päriselt olemas.',
   /** of one that was made by hand, which is no home */
   realByHand: 'See hoone on päriselt olemas.',
+  /** of a poker chip made by hand */
+  realChip: 'See žetoon on päriselt olemas.',
   other: 'Vale maja?',
   share: 'Jaga',
   back: 'Saada vastu',
@@ -131,6 +133,7 @@ export const lumekuul = {
   /** as long as there is no house to tell of */
   aboutAny: ['Päris on maja kuju, seinamaterjal ja see, kus puud kasvavad.', 'Andmed on ehitisregistrist ning Maa- ja Ruumiametist.'],
   aboutByHand: ['Selle hoone tegime käsitsi foto järgi.', 'Kuju ja värvid on nagu päris hoonel, mõõdud on ligikaudsed.'],
+  aboutChip: ['Selle žetooni tegime päris žetooni järgi, mis tuli 3D-printerist.', 'Kuju ja värvid on nagu päris žetoonil, kõik selle ümber on välja mõeldud.'],
   /** under the drawing of the state's own shape; the other where the state has only the house's outline */
   bare: 'Sellisena tunneb seda maja riik: seinad ja katus on teada, aknad ja uks mitte.',
   outline: 'Riigi 3D-kaardil seda maja veel ei ole. Kuju on ehitisregistri joonise järgi, katuse pakkusime ise.',

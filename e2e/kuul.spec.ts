@@ -648,6 +648,17 @@ test('a building made by hand opens without the state, cannot be put right, and 
   await expect(page.getByText('See hoone on päriselt olemas.')).toBeVisible();
 });
 
+test('a chip made by hand is not called a building', async ({ page }) => {
+  await open(page, 'down');
+  await page.route('**/api/maja/mamma', (r) => r.fulfill({ json: { ...blueprint, ehr: undefined, what: 'chip' } }));
+  await page.goto(`/${byHand('mamma')}`);
+  await reveal(page);
+  await expect(page.getByText('See žetoon on päriselt olemas.')).toBeVisible();
+  await button(page, 'Mis siin on päris?').click();
+  await expect(page.getByText('Selle žetooni tegime päris žetooni järgi, mis tuli 3D-printerist.')).toBeVisible();
+  await expect(page.getByText('Selle hoone tegime käsitsi foto järgi.')).toBeHidden();
+});
+
 test('a building made by hand that does not come is asked for again, gives way to an ordinary house, and has no other stand in for it', async ({ page }) => {
   let refused = 1;
   await open(page);

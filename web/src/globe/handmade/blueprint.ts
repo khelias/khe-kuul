@@ -25,6 +25,8 @@ export interface Blueprint {
   v: 1 | 2;
   /** the building's number in the state's register, whose facts of it are told */
   ehr?: string;
+  /** what it is when it is not a building: the page has its own words for each of these, and those of a building for one that it does not know */
+  what?: 'chip';
   /** seeds what is invented around it: the trees */
   seed: string;
   middle: readonly [number, number];

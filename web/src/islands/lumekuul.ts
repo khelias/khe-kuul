@@ -180,6 +180,8 @@ let rivals: readonly AddressPick[] = [];
 let offered: number | undefined;
 /** Whether the building that is there was made by hand, as its link says, and not worked out. */
 let handmade = false;
+/** Whether that is a poker chip and no building. */
+let chip = false;
 /** Whether a hand has put its front door where it is: until then a touch moves that door, afterwards it brings one more. */
 let placed = false;
 /** Whether it is a row house, by the register or by its link: only then it is asked how many homes it has. */
@@ -457,7 +459,7 @@ function arrive(trouble = ''): void {
   keep({});
   globe?.clear(t.plate);
   turnTo(rest());
-  tell(state !== 'visit' ? '' : handmade ? t.realByHand : t.real);
+  tell(state !== 'visit' ? '' : !handmade ? t.real : chip ? t.realChip : t.realByHand);
   // over a house that is there it passes
   if (trouble && shown) say(status, trouble, 7000);
   else if (trouble) tell(trouble);
@@ -701,8 +703,8 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 }
 
 /** What the page knows of the building that has just come into the globe. */
-function settleIn({ kept, known: told, byUs = false, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
-  Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known; byUs?: boolean; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
+function settleIn({ kept, known: told, byUs = false, isChip = false, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
+  Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known; byUs?: boolean; isChip?: boolean; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
   // "Back" brings what was sent again, not the page before it
   if (whose === 'sent' && way) leaveSent();
   // another house that is only looked for leaves this one its name
@@ -714,6 +716,7 @@ function settleIn({ kept, known: told, byUs = false, from, way, again, short, ty
   other.hidden = rivals.length < 2;
   shown = kept;
   handmade = byUs;
+  chip = isChip;
   offered = before;
   placed = put;
   inRow = row;
@@ -847,7 +850,7 @@ async function buildByHand(wish: Wish, hand: string, signal: AbortSignal, from: 
   const address = words?.address ?? t.nameless;
   await on.show({ main, all: [main], label: words?.sign ?? address, facts: facts ?? NO_FACTS, color, changes, hand: made, gift: from !== 'mine', ...(yard && { yard }) }, signal);
   if (signal.aborted) return '';
-  settleIn({ kept: { code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words }, known: { main, number: made.ehr ?? '', outlined: false, trees: null, record: null, asking: false }, byUs: true, from, again, short, inRow: row });
+  settleIn({ kept: { code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words }, known: { main, number: made.ehr ?? '', outlined: false, trees: null, record: null, asking: false }, byUs: true, isChip: made.what === 'chip', from, again, short, inRow: row });
   addressed = address;
   namePlate();
   naming = Promise.resolve();
@@ -1478,7 +1481,10 @@ function tellHouse(): void {
   const house = state === 'sent' || state === 'busy' ? null : known;
   const hand = handmade && state !== 'sent' && state !== 'busy';
   need<HTMLElement>('[data-any]').hidden = !!house;
-  need<HTMLElement>('[data-by-hand]').hidden = !hand;
+  const byUs = need<HTMLElement>('[data-by-hand]');
+  const [what, rest] = chip ? t.aboutChip : t.aboutByHand;
+  byUs.hidden = !hand;
+  byUs.replaceChildren(Object.assign(document.createElement('strong'), { textContent: what }), ` ${rest}`);
   need<HTMLElement>('[data-usual]').hidden = hand;
   // our own shape of it is not the state's
   all('[data-from-map]').forEach((el) => { el.hidden = hand; });
