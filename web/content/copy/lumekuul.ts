@@ -139,8 +139,9 @@ export const lumekuul = {
 /** Bare timber, under a reed roof. */
 export const timber = '#7d5f48';
 
-/** Wall colours that Estonian houses have. The lamps' warm light takes the blue out of a grey, so it is painted bluer than its `dot`. */
-export const colours: readonly { name: string; hex: string; dot?: string }[] = [
+/** Wall colours that Estonian houses have. The lamps' warm light takes the blue out of a grey, so it is painted bluer than its `dot`,
+ * and deepens the rest. A new one goes to the end, since `paints` counts on the order. */
+export const colours = [
   { name: 'Kollane', hex: '#ecc27a' },
   { name: 'Punane', hex: '#a8483a' },
   { name: 'Valge', hex: '#efe9dc' },
@@ -150,7 +151,11 @@ export const colours: readonly { name: string; hex: string; dot?: string }[] = [
   { name: 'Helehall', hex: '#bcc8d6', dot: '#c4c5c3' },
   { name: 'Tumehall', hex: '#6b7887', dot: '#73777b' },
   { name: 'Must', hex: '#40474f', dot: '#3a3d40' },
-];
+  { name: 'Beež', hex: '#d4cdb8' },
+  { name: 'Tuhmkollane', hex: '#d9c8a4' },
+  { name: 'Tumepunane', hex: '#96605a' },
+  { name: 'Hallikasroheline', hex: '#a3b0a4' },
+] as const satisfies readonly { name: string; hex: string; dot?: string }[];
 
 /** Public buildings, by their number in the building register, of a size that fills the globe, painted as on their photos.
  * `style` holds places in the lists of globe/styles.ts and @khelias/geo house/shape. */
@@ -174,4 +179,4 @@ export const kinds = {
 } as const;
 
 /** Every colour a house in the globe can have. A link holds a colour's place here, so the order stays and a new one goes to the end. */
-export const paints: readonly string[] = [...colours.slice(0, 6).map((c) => c.hex), '#d8a090', '#c4705c', ...colours.slice(6).map((c) => c.hex), '#d4cdb8', '#d9c8a4', '#96605a', '#a3b0a4'];
+export const paints: readonly string[] = [...colours.slice(0, 6).map((c) => c.hex), '#d8a090', '#c4705c', ...colours.slice(6).map((c) => c.hex)];

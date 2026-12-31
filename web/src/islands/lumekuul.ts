@@ -1,4 +1,4 @@
-import { colours, lumekuul as t, paints, places, timber } from '../../content/copy/lumekuul.ts';
+import { lumekuul as t, paints, places } from '../../content/copy/lumekuul.ts';
 import { anyHome } from '../globe/anywhere.ts';
 import { savesNothing } from '../globe/apps.ts';
 import { drawBare } from '../globe/bare.ts';
@@ -8,6 +8,7 @@ import { placeOf } from '../globe/steps.ts';
 import type { Letter } from '../globe/letter.ts';
 import { bare, fromLink, MOST_DOORS, toLink, type Kept } from '../globe/link.ts';
 import { shakenByApp, watchPhone } from '../globe/motion.ts';
+import { ownColours } from '../globe/own.ts';
 import { newYear } from '../globe/newyear.ts';
 import { glassRadius, turnOf } from '../globe/place.ts';
 import { forget, globes, remember } from '../globe/shelf.ts';
@@ -17,8 +18,7 @@ import type { Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
 import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
 import type { Stage, Touch } from '../globe/scene.ts';
-import { seeded } from '@khelias/geo/house/random';
-import { readAreas, readFacts, readRecord, type HouseFacts } from '@khelias/geo/house/register';
+import { readAreas, readFacts, readRecord } from '@khelias/geo/house/register';
 import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias/geo/house/shape';
 import { askAround } from '@khelias/geo/state/around';
 import { fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
@@ -435,17 +435,6 @@ async function nameOf(code: string, signal: AbortSignal): Promise<string> {
   return picks?.find((p) => p.ehrCode === code)?.shortAddress ?? t.nameless;
 }
 
-/** The register does not know a house's colour, so each gets one that its walls may have, the same every time. */
-function ownColour(house: string, { finish, thatch, year }: HouseFacts): string {
-  // reed roofs sit on bare timber
-  if (thatch) return timber;
-  const [yellow, red, white, green, grey, brown, pale, dark] = colours;
-  // a new house is grey more often than yellow
-  const usual = (year ?? 0) >= 1992 ? [white, white, pale, pale, dark, brown] : [yellow, red, white, green, grey, brown];
-  const some = finish === 'brick' ? [red, red, white] : finish === 'stone' ? [grey, white] : finish === 'plaster' ? [yellow, yellow, white, white, pale] : usual;
-  return some[Math.floor(seeded(`colour ${house}`)() * some.length)]?.hex ?? timber;
-}
-
 interface Wish {
   /** the buildings at one address, its home first */
   picks: readonly AddressPick[];
@@ -639,10 +628,13 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const around = wide.whole ? wide.buildings : near;
   const trees = map && readTrees(map.data, map.width, main, [main, ...around]);
   const facts = told ?? readFacts(record);
-  const color = wanted ?? ownColour(main.ehr || main.etak, facts);
+  // the register does not know a house's colours: one that nobody has painted gets its own, which its link then keeps
+  const usual = ownColours(main.ehr || main.etak, facts);
+  const color = wanted ?? usual.color;
+  const dressed = wanted ? wished : { ...wished, style: { ...wished.style, paint: wished.style.paint ?? usual.paint } };
   // only a house chosen here has a record: a sent one stays as it was sent
   const { changes, front: faces } = await on.show({
-    main, all: around, label: label ?? '', facts, color, changes: wished, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
+    main, all: around, label: label ?? '', facts, color, changes: dressed, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
     ...(front !== undefined && { front }), guess: lies && { around: lies.now(), address: picked.shortAddress },
   }, signal);
   if (signal.aborted) {

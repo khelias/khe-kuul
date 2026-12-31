@@ -61,7 +61,7 @@ const choice = (what: 'wall' | 'door' | 'panes', drawings: readonly string[], na
 const dot = (attr: string, value: string, hex: string, name: string) =>
   `<button type="button" data-${attr}="${value}" aria-label="${esc(name)}" aria-pressed="false"><i style="background:${hex}">${icon('tick')}</i></button>`;
 
-const wallDots = colours.map((c) => dot('colour', c.hex, c.dot ?? c.hex, c.name)).join('\n');
+const wallDots = colours.map((c) => dot('colour', c.hex, 'dot' in c ? c.dot : c.hex, c.name)).join('\n');
 const frameDots = FRAMES.map((hex, i) => dot('frame', String(i), hex, kinds.frames[i] ?? '')).join('\n');
 
 const told = ([what, rest]: readonly [string, string]) => `<p><strong>${esc(what)}</strong> ${esc(rest)}</p>`;
@@ -124,7 +124,7 @@ export function render(): string {
 <button type="button" class="other" data-other hidden>${esc(t.other)}</button>
 <div class="ask" data-ask hidden>
 <div class="asked"><p id="varv" data-asked>${esc(t.askWalls)}</p><button type="button" data-fits>${esc(t.fits)}</button></div>
-<div class="colours" role="group" aria-labelledby="varv" data-asks="walls">
+<div class="colours many" role="group" aria-labelledby="varv" data-asks="walls">
 ${wallDots}
 </div>
 <div class="colours" role="group" aria-labelledby="varv" data-asks="frames" hidden>
@@ -171,7 +171,7 @@ ${yard}
 <div class="kinds" role="group" aria-label="${esc(t.walls)}">
 ${choice('wall', WALLS, kinds.walls)}
 </div>
-<div class="colours" role="group" aria-label="${esc(t.colour)}">
+<div class="colours many" role="group" aria-label="${esc(t.colour)}">
 ${wallDots}
 </div>
 </div>

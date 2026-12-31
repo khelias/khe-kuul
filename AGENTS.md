@@ -56,6 +56,9 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - `web/static/_headers` is the content policy: a new data source goes there too.
 - Which side is in front is guessed once, for a house chosen here (`@khelias/geo`'s `house/front`),
   and its door and bearing go into the link: a sent house is never guessed again.
+- The colour of the walls and of the front door that nobody has said are chosen once too (`globe/own.ts`)
+  and go into the link: the rule for new houses may change. What `styleOf` works out is worked out
+  again for every link, so it may not.
 - The state's shapes close a carport or a porch down to the ground: `@khelias/geo`'s
   `house/canopy` opens the part under a lower roof, else a tap does.
 - "Jaga" and "Salvesta pilt" save the globe as a wallpaper drawn in the visitor's own device. The

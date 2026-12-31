@@ -1,6 +1,7 @@
 import { expect as baseExpect, test, type Page } from '@playwright/test';
 import { paints } from '../web/content/copy/lumekuul.ts';
 import { bare, fromLink, toLink } from '../web/src/globe/link.ts';
+import { ownColours } from '../web/src/globe/own.ts';
 import { lock, unlock } from '../web/src/globe/short.ts';
 import { NO_FACTS } from '@khelias/geo/house/register';
 import { NO_CHANGES } from '@khelias/geo/house/shape';
@@ -436,6 +437,18 @@ test('a page that was left open loads the new one when it is seen again, with it
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
   await expect(button(page, 'Muuda')).toBeVisible();
   expect(await page.evaluate(() => location.hash)).toBe(link);
+});
+
+test('a house chosen here gets quiet colours of its own, which its link keeps, and one that was sent keeps what it had @phone', async ({ page }) => {
+  await open(page);
+  await home(page);
+  const own = ownColours('199900001', NO_FACTS);
+  await expect.poll(async () => (await keptIn(page))?.color).toBe(own.color);
+  expect((await keptIn(page))?.changes.style.paint).toBe(own.paint);
+  await open(page, 'ok', LINK, true);
+  await reveal(page);
+  const sent = await keptIn(page);
+  expect([sent?.color, sent?.changes.style.paint]).toEqual(['#a8483a', null]);
 });
 
 /** A house with a second door and words, as it is sent back. */

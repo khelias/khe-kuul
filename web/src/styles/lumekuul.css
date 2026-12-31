@@ -204,6 +204,9 @@ main[data-state='edit'] .bottom { display: none; }
 .kinds button[data-men] { position: relative; }
 .kinds b { position: absolute; top: 0.2rem; right: 0.45rem; color: var(--brass); font-size: 0.9rem; font-weight: 600; }
 .colours { display: flex; justify-content: space-between; margin-top: 0.9rem; }
+/* the walls' colours, in two rows */
+.colours.many:not([hidden]) { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; }
+.colours.many button { width: 100%; max-width: 2.9rem; }
 /* as wide as there is room for, and round all the same; the finger has the whole button */
 .colours button { display: grid; place-items: center; flex: 0 1 2.9rem; min-width: 0; height: 2.9rem; padding: 0; }
 .colours i { display: grid; place-items: center; width: calc(100% - 0.4rem); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
@@ -222,6 +225,12 @@ main[data-state='edit'] .bottom { display: none; }
 .asked p { margin: 0; }
 .asked button { min-height: 2.75rem; margin-right: -0.75rem; padding: 0 0.75rem; color: var(--brass); font-weight: 600; }
 .ask .colours { margin-top: 0.1rem; }
+/* two rows take no more height than one did, so that nothing above them comes onto the plate */
+.ask:has(.many:not([hidden])) { margin-bottom: 0.3rem; }
+.ask:has(.many:not([hidden])) .asked button { min-height: 2.4rem; margin-block: -0.3rem; }
+.ask .colours.many { margin-top: 0; }
+.ask .colours.many button { height: 2.2rem; }
+.ask .colours.many i { width: 1.85rem; }
 
 dialog {
   position: fixed;
