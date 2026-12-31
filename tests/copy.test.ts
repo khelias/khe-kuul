@@ -14,11 +14,12 @@ describe('the English page', () => {
     for (const word of et?.filter((w) => w.length > 5 && !en?.includes(w)) ?? []) expect(seen).not.toContain(`>${word}<`);
   });
 
-  it('is its own page for a search engine', () => {
+  it('is its own page for a search engine, and each names the other', () => {
     for (const [language, path] of [['et', '/'], ['en', '/en/']] as const) {
       const html = render(language);
       expect(html).toContain(`<html lang="${language}">`);
       expect(html).toContain(`<link rel="canonical" href="https://kuul.khe.ee${path}">`);
+      for (const other of ['hreflang="et" href="https://kuul.khe.ee/"', 'hreflang="en" href="https://kuul.khe.ee/en/"', 'hreflang="x-default" href="https://kuul.khe.ee/"']) expect(html).toContain(other);
     }
     expect(render('en')).toContain('href="https://khe.ee/en/"');
   });

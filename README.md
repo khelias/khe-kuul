@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/khelias/khe-kuul/actions/workflows/ci.yml/badge.svg)](https://github.com/khelias/khe-kuul/actions/workflows/ci.yml)
 
-**Lumekuul** puts the building at any Estonian address in a snow globe, to put right, shake and send to somebody: [kuul.khe.ee](https://kuul.khe.ee). In Estonian, free, without an account.
+**Lumekuul** puts the building at any Estonian address in a snow globe, to put right, shake and send to somebody: [kuul.khe.ee](https://kuul.khe.ee). In Estonian and [in English](https://kuul.khe.ee/en/), free, without an account.
 
 [![A house in the snow globe](docs/lumekuul.jpg)](https://kuul.khe.ee)
 

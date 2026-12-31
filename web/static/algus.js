@@ -2,6 +2,12 @@
 // script (src/islands/lumekuul.ts) takes over from here; if it never comes, that is said.
 (function () {
   var root = document.documentElement;
+  // from the page in the other language, by its switch: whose the globe is comes along, as after a reload
+  try {
+    var over = JSON.parse(sessionStorage.getItem('over'));
+    sessionStorage.removeItem('over');
+    if (over && !history.state && over.hash === location.hash) history.replaceState(over.state, '');
+  } catch (e) { /* it opens as a link does */ }
   // a short one (1-…) does not say before it is opened whether there are words with it
   var link = /^#(?:#|%23)*(?:1-[0-9A-Za-z]{3}|[0-9A-Za-z]{3,900}(-[0-9A-Za-z])?)/.exec(location.hash);
   root.dataset.opens = !link ? 'empty' : !history.state || history.state.sealed ? 'sent' : history.state.mine ? 'mine' : 'again';
@@ -9,6 +15,17 @@
   // a browser's own "share" would send it in place of the link, also while the house is on its way or does not come
   var canonical = link && document.querySelector('link[rel="canonical"]');
   if (canonical) canonical.remove();
+  // to the page in the other language with the globe that is here, also before the page's own script is there: the link is in
+  // step before it can be opened in a new tab, and a plain tap takes whose the globe is along
+  function tongue(e) { return e.target.closest && e.target.closest('[data-tongue]'); }
+  function inStep(e) { var a = tongue(e); if (a) a.hash = location.hash; }
+  document.addEventListener('pointerdown', inStep);
+  document.addEventListener('focusin', inStep);
+  document.addEventListener('click', function (e) {
+    if (!tongue(e)) return;
+    inStep(e);
+    try { sessionStorage.setItem('over', JSON.stringify({ hash: location.hash, state: history.state })); } catch (e) { /* it opens there as a sent one */ }
+  });
   // the sharp picture comes whole, not in strips; until then the small one in the page is seen
   root.dataset.still = '';
   document.addEventListener('load', function (e) {

@@ -1664,4 +1664,6 @@ if (!open()) {
     history.replaceState(standing(), '');
   }
 }
+// algus.js takes the globe to the page in the other language: what was written a moment ago may not be in the link yet
+need<HTMLAnchorElement>('[data-tongue]').addEventListener('click', () => { if (state === 'shown') keep({}); });
 all('a[href^="https://khe.ee"]').forEach((a) => { a.addEventListener('click', () => { count('khe'); }); });

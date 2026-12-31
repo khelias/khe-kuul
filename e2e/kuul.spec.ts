@@ -326,6 +326,9 @@ test('a link asks for the small squares of the map, and an address for the large
   expect([...new Set(asked)]).toEqual(['v1/1000_13000']);
 });
 
+/** What a tap on the switch leaves: which page, whose globe, and its link. */
+const stands = (page: Page) => page.evaluate(() => ({ path: location.pathname, hash: location.hash, lang: document.documentElement.lang }));
+
 test('the English page makes a globe whose link opens in English', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page, 'ok', 'en/');
@@ -350,6 +353,47 @@ test('the English page makes a globe whose link opens in English', async ({ page
   await expect(other.getByText('Somebody sent you a snow globe')).toBeVisible();
   await button(other, 'Shake').click();
   await expect(button(other, 'Make your own globe')).toBeVisible();
+});
+
+test('one\'s own globe stays one\'s own in the other language, also after "Back"', async ({ page }) => {
+  await open(page);
+  await home(page);
+  const { hash } = await stands(page);
+  await page.getByRole('link', { name: 'In English' }).click();
+  await expect(button(page, 'Share')).toBeVisible();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await stands(page)).toEqual({ path: '/en/', hash, lang: 'en' });
+  await page.goBack();
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await stands(page)).toEqual({ path: '/', hash, lang: 'et' });
+});
+
+test('a sent globe is under the snow in the other language too, and stays out of it once it was shaken', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  // a link from before there was another language
+  expect((await stands(page)).path).toBe('/');
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await page.getByRole('link', { name: 'In English' }).click();
+  await expect(page.getByText('“Tere, vanaema!”')).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  await button(page, 'Shake').click();
+  await expect(button(page, 'Make your own globe')).toBeVisible();
+  await page.getByRole('link', { name: 'Eesti keeles' }).click();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
+  expect(await stands(page)).toEqual({ path: '/', hash: LETTER, lang: 'et' });
+});
+
+test('the switch takes a sent globe along also before the page\'s own script is there, and into a new tab', async ({ page }) => {
+  await open(page);
+  await page.route('**/assets/lumekuul-*.js', () => undefined);
+  await page.goto('about:blank');
+  await page.goto(`/${LETTER}`, { waitUntil: 'commit' });
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', { name: 'In English' }).click({ button: 'middle' })]);
+  await expect.poll(() => tab.url()).toContain(`/en/${LETTER}`);
+  await page.getByRole('link', { name: 'In English' }).click();
+  await expect.poll(async () => (await stands(page)).path).toBe('/en/');
+  expect((await stands(page)).hash).toBe(LETTER);
 });
 
 test('the English start page fits a small phone, also with globes made before @phone', async ({ page }) => {

@@ -67,6 +67,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - The words are in `web/content/copy/`, a file for each language with the same keys, which the types hold together. The lists that a link
   counts on (`paints`, `colours`, `places`) are in `lumekuul.ts` alone. An English button has to fit on one line at 320 px.
 - What the building register says comes in Estonian: `inEnglish` has its terms, and one it does not know stays as it is.
+- The switch in the header hands the history's state over in `sessionStorage` (`algus.js`): without it one's own globe would open as a
+  stranger's letter.
 - The Worker binds public building shapes and its own D1, and keeps no log. Static files use no
   quota; a new house takes one to five of the 100,000 requests a day that the account has free.
 - A link reads the small packed squares of the map (`v2`, by `linked` in `islands/lumekuul.ts`), an

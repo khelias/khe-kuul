@@ -73,9 +73,9 @@ ${which.map((k) => `<div><dt>${esc(t.facts[k])}</dt><dd data-fact="${k}"></dd></
 const SITE = 'https://kuul.khe.ee';
 /** What differs beside the words. KHE's own front page: the globe is there to bring people to it. */
 const OF = {
-  et: { khe: 'https://khe.ee/', locale: 'et_EE', inChat: 'lumi.jpg' },
-  en: { khe: 'https://khe.ee/en/', locale: 'en_GB', inChat: 'lumi-en.jpg' },
-} as const satisfies Record<Language, { khe: string; locale: string; inChat: string }>;
+  et: { khe: 'https://khe.ee/', locale: 'et_EE', inChat: 'lumi.jpg', other: 'en' },
+  en: { khe: 'https://khe.ee/en/', locale: 'en_GB', inChat: 'lumi-en.jpg', other: 'et' },
+} as const satisfies Record<Language, { khe: string; locale: string; inChat: string; other: Language }>;
 /** What a search engine reads of the page. */
 const dataOf = (t: Copy, language: Language) => ({
   '@context': 'https://schema.org', '@type': 'WebApplication', name: t.title, url: `${SITE}${PATHS[language]}`, description: t.description, inLanguage: language,
@@ -91,7 +91,7 @@ const mark = '<img src="/khe.svg" alt="" width="28" height="28">';
 /** A page of KHE's, not of the shop: no shop header, footer or link to it. */
 export function render(language: Language): string {
   const { t, names } = PAGES[language];
-  const { khe, locale, inChat: picture } = OF[language];
+  const { khe, locale, inChat: picture, other } = OF[language];
   const src = `..${PATHS[language].replace(/\w+\//g, '../')}src`;
   /** Buttons for who and what is in the yard; the snowmen's own counts them. */
   const yard = `<button type="button" data-men aria-label=""><svg viewBox="0 0 32 32" aria-hidden="true">${MAN}</svg><b data-count aria-hidden="true"></b></button>
@@ -108,6 +108,9 @@ ${OWN.map((k) => `<button type="button" data-own="${k}" aria-label="${esc(names.
 <title>${esc(t.title)} | KHE</title>
 <meta name="description" content="${esc(t.description)}">
 <link rel="canonical" href="${SITE}${PATHS[language]}">
+<link rel="alternate" hreflang="et" href="${SITE}${PATHS.et}">
+<link rel="alternate" hreflang="en" href="${SITE}${PATHS.en}">
+<link rel="alternate" hreflang="x-default" href="${SITE}${PATHS.et}">
 <link rel="icon" href="/khe.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="KHE">
@@ -127,6 +130,7 @@ ${OWN.map((k) => `<button type="button" data-own="${k}" aria-label="${esc(names.
 <main data-state="empty">
 <header>
 <a class="khe" href="${khe}" aria-label="${esc(t.khe)}">${mark}<span>KHE<b>.ee</b></span></a>
+<a class="round" href="${PATHS[other]}" hreflang="${other}" lang="${other}" aria-label="${esc(PAGES[other].t.language)}" data-tongue>${other.toUpperCase()}</a>
 <button type="button" class="round" data-open="about" aria-label="${esc(t.about)}">${icon('info')}</button>
 </header>
 <h1>${esc(t.title)}</h1>
