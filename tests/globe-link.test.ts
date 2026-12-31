@@ -144,7 +144,7 @@ describe('a link to a globe', () => {
   });
 
   it('means the same colour for good: a new one goes to the end', () => {
-    expect(paints).toEqual(['#ecc27a', '#a8483a', '#efe9dc', '#8fae94', '#9aa8b8', '#7d5f48', '#d8a090', '#c4705c', '#bcc8d6', '#6b7887', '#40474f']);
+    expect(paints).toEqual(['#ecc27a', '#a8483a', '#efe9dc', '#8fae94', '#9aa8b8', '#7d5f48', '#d8a090', '#c4705c', '#bcc8d6', '#6b7887', '#40474f', '#d4cdb8', '#d9c8a4', '#96605a', '#a3b0a4']);
   });
 
   it('means the same kinds for good, and each has a name', () => {

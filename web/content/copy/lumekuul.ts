@@ -174,4 +174,4 @@ export const kinds = {
 } as const;
 
 /** Every colour a house in the globe can have. A link holds a colour's place here, so the order stays and a new one goes to the end. */
-export const paints: readonly string[] = [...colours.slice(0, 6).map((c) => c.hex), '#d8a090', '#c4705c', ...colours.slice(6).map((c) => c.hex)];
+export const paints: readonly string[] = [...colours.slice(0, 6).map((c) => c.hex), '#d8a090', '#c4705c', ...colours.slice(6).map((c) => c.hex), '#d4cdb8', '#d9c8a4', '#96605a', '#a3b0a4'];
