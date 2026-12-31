@@ -23,7 +23,7 @@ npm run -s build >"$logs/build" 2>&1 & build=$!
 for step in scripts lint typecheck test build; do
   wait "${!step}" || { cat "$logs/$step" >&2; echo "check: FAILED: $step" >&2; rc=1; }
 done
-[ -s dist/index.html ] && [ -s dist/jaga.jpg ] && [ -s dist/_headers ] || { echo "check: FAILED: the build lacks its files" >&2; rc=1; }
+[ -s dist/index.html ] && [ -s dist/en/index.html ] && [ -s dist/jaga.jpg ] && [ -s dist/lumi-en.jpg ] && [ -s dist/_headers ] || { echo "check: FAILED: the build lacks its files" >&2; rc=1; }
 [ "$rc" -eq 0 ] || exit 1
 
 npm run -s test:e2e -- "$@" || { echo "check: FAILED: browser tests" >&2; exit 1; }

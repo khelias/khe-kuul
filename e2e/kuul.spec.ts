@@ -326,6 +326,49 @@ test('a link asks for the small squares of the map, and an address for the large
   expect([...new Set(asked)]).toEqual(['v1/1000_13000']);
 });
 
+test('the English page makes a globe whose link opens in English', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, 'ok', 'en/');
+  await expect(page).toHaveTitle('Your home in a snow globe | KHE');
+  await button(page, 'Find a house in Estonia').click();
+  await page.getByRole('combobox', { name: 'Address' }).fill('Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await button(page, 'Share').click();
+  await page.getByLabel('A few words with it').fill('Hello, grandma!');
+  await button(page, 'Copy the link').click();
+  await expect(page.getByText('The link is copied. Paste it into a message.')).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).pathname).toBe('/en/');
+  await page.goto('about:blank');
+  // as an app may write it
+  await page.goto(link.replace('#', '%23'));
+  await expect(page.getByText('“Hello, grandma!”')).toBeVisible();
+  // in a tab of its own, as whoever gets it has no history here
+  const other = await page.context().newPage();
+  await open(other, 'ok', link.slice(link.indexOf('/en/') + 1));
+  await expect(other.getByText('Somebody sent you a snow globe')).toBeVisible();
+  await button(other, 'Shake').click();
+  await expect(button(other, 'Make your own globe')).toBeVisible();
+});
+
+test('the English start page fits a small phone, also with globes made before @phone', async ({ page }) => {
+  await open(page, 'ok', 'en/');
+  await button(page, 'Find a house in Estonia').click();
+  await page.getByRole('combobox', { name: 'Address' }).fill('Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await page.goto('about:blank');
+  await page.goto('/en/');
+  await expect(button(page, 'Your globes')).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    const row = await page.locator('[data-for="empty"]').boundingBox();
+    const last = await button(page, 'Your globes').evaluate((b) => { const r = document.createRange(); r.selectNodeContents(b); return r.getBoundingClientRect().right; });
+    expect(last, String(width)).toBeLessThanOrEqual((row?.x ?? 0) + (row?.width ?? 0));
+  }
+});
+
 test('a link whose house does not come at first is tried again, and once more when the person is back', async ({ page }) => {
   await open(page);
   let down = 1;
@@ -377,7 +420,7 @@ test('a link whose house does not come is asked for again by itself', async ({ p
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
 });
 
-for (const file of ['index', 'scene']) {
+for (const file of ['lumekuul', 'scene']) {
   test(`a page whose ${file} script is not there yet is loaded again by itself`, async ({ page }) => {
     let missing = 2;
     await page.route(`**/assets/${file}-*.js`, (r) => (missing-- > 0 ? r.fulfill({ status: 404, body: '' }) : r.fallback()));
@@ -710,7 +753,7 @@ test('a page that was left open loads the new one when it is seen again, with it
   await page.route((url) => url.pathname === '/', async (r) => {
     if (r.request().resourceType() !== 'fetch') return r.fallback();
     const now = await r.fetch();
-    return r.fulfill({ response: now, body: (await now.text()).replace(/(\/assets\/index-)[^".]+\.js/, '$1new.js') });
+    return r.fulfill({ response: now, body: (await now.text()).replace(/(\/assets\/lumekuul-)[^".]+\.js/, '$1new.js') });
   });
   const seen = (hidden: boolean, later: number) => page.evaluate(([is, ms]) => {
     const at = Date.now() + ms;

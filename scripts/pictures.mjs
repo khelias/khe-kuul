@@ -1,18 +1,17 @@
 // The snow globe's pictures, all of the page itself: ootab.webp, which stands there until the globe is drawn (the globe in a
 // snowstorm with some of the room around it, its edges faded out), a small ootab-kohe.webp made of it, which is in the page
-// itself and there before it, lumi.jpg, which a chat shows for a link (the storm with a light in it, KHE's cube), and
-// jaga.jpg, for who searches (a house in it). What lumi.jpg's plate says is kept in tests/lumi-plate.json, which a test compares
+// itself and there before it, lumi.jpg, which a chat shows for a link (the storm with a light in it, KHE's cube), lumi-en.jpg, the same for the English page, and
+// jaga.jpg, for who searches (a house in it). What the plates of the two in a chat say is kept in tests/lumi-plate.json, which a test compares
 // with the copy.
 // Run it again when the globe looks different: npm run build, then beside each other
 //   npx wrangler dev        (with "remote": true on the bucket, for a house)
-//   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|kohe|lumi|jaga]
+//   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|kohe|lumi|lumi-en|jaga]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
-import { lumekuul } from '../web/content/copy/lumekuul.ts';
+import { PAGES, PATHS } from '../web/content/copy/index.ts';
 
 const [at = 'http://127.0.0.1:8787', only] = process.argv.slice(2);
 const SIDE = 1100;
-const HOUSE = 'Koidula muuseum';
 const write = (name, file, folder = 'web/static') => {
   writeFileSync(`${folder}/${name}`, file);
   console.log(`${folder}/${name} ${String(Math.round(file.length / 1024))} kB`);
@@ -76,18 +75,20 @@ async function atOnce() {
 }
 
 /** The house for who searches, or the storm that it is sent in. */
-async function shared(name) {
+async function shared(name, language = 'et') {
+  const { t, names } = PAGES[language];
+  const chat = name.startsWith('lumi');
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
   await page.clock.setFixedTime(ANY_DAY);
-  await page.goto(`${at}/`);
+  await page.goto(`${at}${PATHS[language]}`);
   await page.locator('.start:not([hidden]) .wide[data-open="search"]').click();
-  await page.getByRole('button', { name: HOUSE, exact: true }).click();
+  await page.getByRole('button', { name: names.places[0][0], exact: true }).click();
   await page.waitForSelector('main[data-state="shown"]');
-  if (name === 'lumi.jpg') {
+  if (chat) {
     // an old build has the old words, and the picture would be kept as one with the new
     const served = await page.evaluate(async () => (await Promise.all([...document.scripts].filter((s) => s.src)
       .map(async (s) => (await fetch(s.src)).text()))).join('\n'));
-    if (!served.includes(lumekuul.who)) throw new Error(`${at} does not say "${lumekuul.who}": npm run build first`);
+    if (!served.includes(t.who)) throw new Error(`${at} does not say "${t.who}": npm run build first`);
     const link = await page.evaluate(() => location.href);
     await page.evaluate(() => { history.replaceState(null, '', location.href); });
     await page.goto('about:blank');
@@ -99,10 +100,10 @@ async function shared(name) {
   await page.evaluate(() => dispatchEvent(new Event('resize')));
   await page.waitForTimeout(4500);
   write(name, await page.screenshot({ type: 'jpeg', quality: 80, scale: 'css' }));
-  if (name === 'lumi.jpg') write('lumi-plate.json', `${JSON.stringify(lumekuul.who)}\n`, 'tests');
+  if (chat) write('lumi-plate.json', `${JSON.stringify({ ...JSON.parse(readFileSync('tests/lumi-plate.json', 'utf8')), [name]: t.who }, null, 1)}\n`, 'tests');
 }
 
 if (!only || only === 'ootab') await waiting();
 if (!only || only === 'ootab' || only === 'kohe') await atOnce();
-for (const name of ['lumi', 'jaga']) if (!only || only === name) await shared(`${name}.jpg`);
+for (const [name, language] of [['lumi', 'et'], ['lumi-en', 'en'], ['jaga', 'et']]) if (!only || only === name) await shared(`${name}.jpg`, language);
 await browser.close();

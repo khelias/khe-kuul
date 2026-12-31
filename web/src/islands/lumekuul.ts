@@ -1,4 +1,5 @@
-import { lumekuul as t, paints, places } from '../../content/copy/lumekuul.ts';
+import { PAGES } from '../../content/copy/index.ts';
+import { paints, places } from '../../content/copy/lumekuul.ts';
 import { anyHome } from '../globe/anywhere.ts';
 import { savesNothing } from '../globe/apps.ts';
 import { drawBare } from '../globe/bare.ts';
@@ -31,6 +32,10 @@ import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
 import { fromRegister } from '@khelias/geo/state/lod1';
 import { EDGE_MARGIN_M, HOME_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding, wholeCode, type TileForm } from '@khelias/geo/state/select';
 import type { AddressPick, TileBuilding } from '@khelias/geo/state/types';
+
+/** The page is written in one language, and its script speaks the same. */
+const language = document.documentElement.lang === 'en' ? 'en' : 'et';
+const { t, names, told } = PAGES[language];
 
 function need<T extends Element>(selector: string): T {
   const el = document.querySelector<T>(selector);
@@ -97,7 +102,7 @@ function showLetter(): void {
   const theirs = letter();
   if (theirs) {
     // in quotation marks: a stranger's words are not the page's
-    cardWords.textContent = theirs.words ? `„${theirs.words}“` : unread ? '' : greeting();
+    cardWords.textContent = theirs.words ? `${t.quotes[0]}${theirs.words}${t.quotes[1]}` : unread ? '' : greeting();
     cardWords.classList.toggle('long', cardWords.textContent.length > 40);
     cardFrom.textContent = theirs.from ?? '';
   }
@@ -530,7 +535,7 @@ const pickAt = (label: string, ehrCode: string, x: number, y: number): AddressPi
 
 /** The address of a building that a link gives only by its place. */
 async function nameOf(code: string, signal: AbortSignal): Promise<string> {
-  const known = places.find((p) => p.ehrCode === code)?.label;
+  const known = names.places[places.findIndex((p) => p.ehrCode === code)]?.[1];
   if (known || !code) return known ?? t.nameless;
   // asked twice: a phone that is busy drawing the house may let the first answer pass
   const picks = (await searchAddresses(code, fetch, signal)) ?? (await searchAddresses(code, fetch, signal));
@@ -1445,7 +1450,7 @@ interface Known {
   asking: boolean;
 }
 let known: Known | null = null;
-const metres = (m: number) => m.toLocaleString('et', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const metres = (m: number) => m.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const drawing = need<HTMLCanvasElement>('[data-bare]');
 let drawn: { main: TileBuilding; quarter: number } | null = null;
 
@@ -1467,14 +1472,18 @@ function tellHouse(): void {
     const { year, floors, walls, roof, base } = recorded;
     const [w, h, d] = main.size;
     const said: Record<keyof typeof t.facts, string | null> = {
-      year: year ? String(year) : null, floors: floors ? String(floors) : null, walls, roof, base: base ? `${base.toLocaleString('et', { maximumFractionDigits: 0 })} m²` : null,
+      year: year ? String(year) : null, floors: floors ? String(floors) : null, walls, roof, base: base ? `${base.toLocaleString(language, { maximumFractionDigits: 0 })} m²` : null,
       // the map does not have a house that is drawn from its outline
       size: outlined ? null : `${metres(Math.max(w, d))} × ${metres(Math.min(w, d))} m`, height: outlined ? null : `${metres(h)} m`,
       trees: trees === null ? null : trees ? t.someTrees : t.noTrees,
     };
     for (const [what, value] of Object.entries(said)) {
       const at = need<HTMLElement>(`[data-fact="${what}"]`);
-      at.textContent = value ?? (waits && what in recorded ? '…' : t.unknown);
+      const inOurs = value && (what === 'walls' || what === 'roof') ? told(value) : value;
+      // a term that has no translation here stays the register's own
+      if (value && !inOurs) at.lang = 'et';
+      else at.removeAttribute('lang');
+      at.textContent = inOurs ?? value ?? (waits && what in recorded ? '…' : t.unknown);
       at.classList.toggle('unknown', !value);
     }
     need<HTMLElement>('[data-register]').textContent = down ? t.registerDown : '';
@@ -1540,8 +1549,9 @@ function choose(wish: Wish): void {
 
 tapped('[data-place]', (b) => {
   const p = places[Number(b.dataset.place)];
-  if (!p) return;
-  choose({ picks: [pickAt(p.label, p.ehrCode, p.x, p.y)], label: p.label, color: p.color, changes: { ...NO_CHANGES, style: p.style }, way: 'example' });
+  const label = names.places[Number(b.dataset.place)]?.[1];
+  if (!p || !label) return;
+  choose({ picks: [pickAt(label, p.ehrCode, p.x, p.y)], label, color: p.color, changes: { ...NO_CHANGES, style: p.style }, way: 'example' });
 });
 
 tapped('[data-random]', () => {

@@ -30,6 +30,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - A short link is `#1-` and a key ([ADR-001](docs/decisions/001-a-short-link-opens-a-locked-text.md)):
   made while the "Jaga" sheet is open, and the long one goes when it is not ready, counted as
   `long`. The maker's own address bar and shelf (`globe/shelf.ts`) keep the long one.
+- A link opens in the language of the page it was made on: Estonian at `/`, English at `/en/`, and neither address ever moves
+  ([ADR-003](docs/decisions/003-a-page-for-each-language-and-a-link-keeps-its-own.md)). The part after the `#` says nothing of it.
 - What an app adds after a link is cut off (`fromLink`), and a `#` written as `%23` is led back by
   `web/static/tagasi.js`. The page has no `og:url`, and its canonical address goes as soon as there
   is a house: a browser that shares those instead of the address bar would send an empty globe.
@@ -47,6 +49,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   `183d616e-2022-4188-8c88-8566e0989631`.
 - What a link may newly hold, a colour too, is read by one live version before the next one writes it: else the
   way back leaves sent links that do not open. `scripts/deploy.sh live <worktree>` takes that earlier commit of main.
+- Never go back past the first version that has `/en/` (`VERSION_WITH_EN`): links made on the English page do not open in
+  an older one.
 - `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,
   since each opens a globe. `node scripts/links.mjs <site> <other site>` tells whether two sites serve
   the same page.
@@ -60,6 +64,9 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 
 ## What is not plain from the code
 
+- The words are in `web/content/copy/`, a file for each language with the same keys, which the types hold together. The lists that a link
+  counts on (`paints`, `colours`, `places`) are in `lumekuul.ts` alone. An English button has to fit on one line at 320 px.
+- What the building register says comes in Estonian: `inEnglish` has its terms, and one it does not know stays as it is.
 - The Worker binds public building shapes and its own D1, and keeps no log. Static files use no
   quota; a new house takes one to five of the 100,000 requests a day that the account has free.
 - A link reads the small packed squares of the map (`v2`, by `linked` in `islands/lumekuul.ts`), an
@@ -86,7 +93,7 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   lights (`globe/newyear.ts`).
 - A page that was left open loads the newer one when it is seen again (`globe/newer.ts`).
 - The box "Mis siin on päris?" asks the register about a sent house only when it is opened. When
-  khe-geo's tiles are refreshed, their date in the copy (`map`) changes with them.
+  khe-geo's tiles are refreshed, their date in the copy (`mapped`) changes with them.
 - `scripts/pictures.mjs` makes the page's pictures: run it when the globe looks different or the plate of a sent one
-  says something else. Chats keep a picture by its address, so `lumi.jpg` has a part of its own hash after a `?`.
+  says something else. Chats keep a picture by its address, so `lumi.jpg` and `lumi-en.jpg` have a part of their own hash after a `?`.
 - `bash scripts/check.sh` is the whole check; the commit gate and CI run it.

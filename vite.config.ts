@@ -10,6 +10,9 @@ execFileSync(process.execPath, [resolve(root, 'web/build/pages.ts')], { stdio: '
 export default defineConfig({
   root: resolve(root, 'web/.pages'),
   publicDir: resolve(root, 'web/static'),
-  // a small font is a file too: the site's policy takes fonts from its own address only
-  build: { outDir: resolve(root, 'dist'), emptyOutDir: true, assetsInlineLimit: 0 },
+  build: {
+    rolldownOptions: { input: ['web/.pages/index.html', 'web/.pages/en/index.html'].map((page) => resolve(root, page)) },
+    // a small font is a file too: the site's policy takes fonts from its own address only
+    outDir: resolve(root, 'dist'), emptyOutDir: true, assetsInlineLimit: 0,
+  },
 });

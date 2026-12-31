@@ -55,8 +55,8 @@ main {
   padding: var(--top) var(--right) calc(1.5rem + var(--bottom)) var(--left);
   overflow: hidden;
 }
-header { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.1rem 0 1.5rem; }
-.khe { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; color: inherit; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
+header { position: relative; z-index: 2; display: flex; gap: 0.5rem; align-items: center; padding: 1rem 1.1rem 0 1.5rem; }
+.khe { margin-right: auto; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; color: inherit; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; text-decoration: none; }
 /* the red that the family's own header has on dark */
 .khe b { font-weight: inherit; color: #f65d65; }
 /* the globe and its plate say it to who sees them */

@@ -11,7 +11,8 @@ const assets = (html: string) => [...html.matchAll(/\b(?:src|href)="([^"]*\/asse
 /** Whether the page on the server now has a file that `own`, the one that runs, has not; null when it cannot be told. */
 async function hasNewer(own: ReadonlySet<string>, fetchFn: typeof fetch): Promise<boolean | null> {
   try {
-    const answer = await fetchFn('/', { cache: 'no-cache' });
+    // the page that stands here, in its own language
+    const answer = await fetchFn('./', { cache: 'no-cache' });
     const now = answer.ok ? assets(await answer.text()) : [];
     return now.length > 0 ? now.some((name) => !own.has(name)) : null;
   } catch {

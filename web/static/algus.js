@@ -27,7 +27,7 @@
     // not from under somebody who types, nor into the browser's own page for no network
     function look() {
       if (document.hidden || document.querySelector('dialog[open]')) return wait();
-      fetch('/', { cache: 'no-store' }).then(function (r) {
+      fetch('./', { cache: 'no-store' }).then(function (r) {
         if (r.ok && !document.querySelector('dialog[open]')) location.reload();
         else wait();
       }, wait);

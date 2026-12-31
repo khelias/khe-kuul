@@ -1,6 +1,11 @@
-// The words of the snow globe, kuul.khe.ee.
+// The words of the snow globe, kuul.khe.ee. The English ones are in lumekuul.en.ts.
+
+/** The date of khe-geo's map tiles in R2. */
+export const mapped = new Date(Date.UTC(2026, 10, 30));
 
 export const lumekuul = {
+  /** of the page itself, on the other one's switch */
+  language: 'Eesti keeles',
   title: 'Sinu kodu lumekuulis',
   /** under the title in a search and in a chat's preview of a link */
   description: 'Kirjuta aadress ja näed selle maja lumekuulis. Raputa kuuli, sea uks, aknad ja värv õigeks ning saada link edasi.',
@@ -109,6 +114,8 @@ export const lumekuul = {
   sendText: 'Ava ja vaata, mis lume all on.',
   /** to whom a house was sent, at the turn of the year */
   greetings: { before: 'Head vana aasta lõppu!', after: 'Head uut aastat!' },
+  /** round what a sender wrote */
+  quotes: ['„', '“'],
   loading: 'Otsin maja…',
   slow: 'Võrk on aeglane, maja on veel teel.',
   /** to who shakes a sent globe before its house is there */
@@ -127,9 +134,9 @@ export const lumekuul = {
   /** under the drawing of the state's own shape; the other where the state has only the house's outline */
   bare: 'Sellisena tunneb seda maja riik: seinad ja katus on teada, aknad ja uks mitte.',
   outline: 'Riigi 3D-kaardil seda maja veel ei ole. Kuju on ehitisregistri joonise järgi, katuse pakkusime ise.',
-  /** whose data it is, then what each says; the map's date is that of the tiles in R2 */
+  /** whose data it is, then what each says */
   register: 'Ehitisregister',
-  map: 'Maa- ja Ruumiamet, seisuga 30.11.2026',
+  map: `Maa- ja Ruumiamet, seisuga ${mapped.toLocaleDateString('et', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' })}`,
   facts: {
     year: 'Kasutusel aastast', floors: 'Korruseid', walls: 'Välisseinad', roof: 'Katus', base: 'Ehitisealune pind',
     size: 'Pikkus ja laius', height: 'Kõrgus', trees: 'Puud kõrguskaardil',
@@ -185,7 +192,7 @@ export const places = [
   { name: 'Mihkli talu', label: 'Mihkli talu, Saaremaa', ehrCode: '120860114', x: 387594.37, y: 6469362.77, color: timber, style: { wall: 2, panes: 4, door: 1, paint: 3, frame: 0 } },
   { name: 'Linnakodaniku maja', label: 'Linnakodaniku maja, Rakvere', ehrCode: '108007612', x: 633967.97, y: 6580873.94, color: '#8fae94', style: { wall: 0, panes: 0, door: 0, paint: 1, frame: 0 } },
   { name: 'Oskar Lutsu maja', label: 'Oskar Lutsu maja, Tartu', ehrCode: '104042496', x: 658559.87, y: 6472997.09, color: '#efe9dc', style: { wall: 3, panes: 0, door: 0, paint: 3, frame: 0 } },
-];
+] as const;
 
 /** The names of the kinds, in the order of the lists in globe/styles.ts and @khelias/geo house/shape. */
 export const kinds = {

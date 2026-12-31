@@ -11,15 +11,17 @@ if (!site) {
   process.exit(1);
 }
 const long = JSON.parse(readFileSync(new URL('../tests/globe-links.json', import.meta.url), 'utf8'));
-const links = [...long.map((l) => ({ name: `${l.version} ${l.name}`, link: l.link })),
-  ...(process.env.SHORT_LINKS ?? '').split(/\s+/).filter(Boolean).map((link, i) => ({ name: `short ${String(i + 1)}`, link: link.replace(/^[^#]*/, '') }))];
+// the same globe on the English page
+const english = long.at(-1);
+const links = [...long.map((l) => ({ name: `${l.version} ${l.name}`, link: l.link })), { name: `${english.version} ${english.name}, in English`, link: `en/${english.link}` },
+  ...(process.env.SHORT_LINKS ?? '').split(/\s+/).filter(Boolean).map((link, i) => ({ name: `short ${String(i + 1)}`, link: link.replace(/^[^#]*?(en\/)?(?=#)/, '$1') }))];
 
 let bad = 0;
 const say = (ok, text) => { if (!ok) bad += 1; console.log(`${ok ? 'ok ' : 'BAD'} ${text}`); };
 
 /** The page, whose files' names hold what is in them, and the small files that it names without that. */
-const NAMED = ['algus.js', 'tagasi.js'];
-const read = async (at, file) => (at.startsWith('http') ? (await fetch(`${at}/${file}`, { cache: 'no-store' })).text() : readFileSync(`${at}/${file || 'index.html'}`, 'utf8'));
+const NAMED = ['en/', 'algus.js', 'tagasi.js'];
+const read = async (at, file) => (at.startsWith('http') ? (await fetch(`${at}/${file}`, { cache: 'no-store' })).text() : readFileSync(`${at}/${file.replace(/(^|\/)$/, '$1index.html')}`, 'utf8'));
 const whole = async (at) => (await Promise.all(['', ...NAMED].map((f) => read(at, f)))).join('\n')
   // Cloudflare adds a script of its own to a page, which the page's policy keeps from running
   .replace(/<script>(?:(?!<\/script>)[^])*__CF\$cv\$params(?:(?!<\/script>)[^])*<\/script>/g, '');

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { colours, kinds, lumekuul as t, places } from '../content/copy/lumekuul.ts';
+import { PAGES, PATHS, type Copy, type Language } from '../content/copy/index.ts';
+import { colours } from '../content/copy/lumekuul.ts';
 import { OWN, type Own } from '../src/globe/company.ts';
 import { LONGEST } from '../src/globe/words.ts';
 import { FRAMES, PAINTS } from '../src/globe/styles.ts';
@@ -56,44 +57,49 @@ const YARD: Record<Own, string> = {
   sledge: '<path d="M3 24.5h20c4 0 6-2.5 6-5.5s-2.5-4-4-3"/><path d="M4 15.5h20M8 15.5v9M19 15.5v9"/>',
 };
 const MAN = '<circle cx="16" cy="21.5" r="6.5"/><circle cx="16" cy="11" r="4.3"/><path d="M11.5 6.8h9M13 6.8V3h6v3.8M14.5 10.5v.1M17.5 10.5v.1"/>';
-/** Buttons for who and what is in the yard; the snowmen's own counts them. */
-const yard = `<button type="button" data-men aria-label=""><svg viewBox="0 0 32 32" aria-hidden="true">${MAN}</svg><b data-count aria-hidden="true"></b></button>
-${OWN.map((k) => `<button type="button" data-own="${k}" aria-label="${esc(kinds.yard[k])}" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true">${YARD[k]}</svg></button>`).join('\n')}`;
 /** Buttons to choose a kind by its drawing. */
 const choice = (what: 'wall' | 'door' | 'panes', drawings: readonly string[], names: readonly string[]) => drawings.map((d, i) =>
   `<button type="button" data-${what}="${String(i)}" aria-label="${esc(names[i] ?? '')}" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true">${d}</svg></button>`).join('\n');
 const dot = (attr: string, value: string, hex: string, name: string) =>
   `<button type="button" data-${attr}="${value}" aria-label="${esc(name)}" aria-pressed="false"><i style="background:${hex}">${icon('tick')}</i></button>`;
 
-const wallDots = colours.map((c) => dot('colour', c.hex, 'dot' in c ? c.dot : c.hex, c.name)).join('\n');
-const frameDots = FRAMES.map((hex, i) => dot('frame', String(i), hex, kinds.frames[i] ?? '')).join('\n');
-
 const told = ([what, rest]: readonly [string, string]) => `<p><strong>${esc(what)}</strong> ${esc(rest)}</p>`;
 /** What one register says of the house; the page's script fills it in. */
-const facts = (whose: string, which: readonly (keyof typeof t.facts)[]) => `<h3>${esc(whose)}</h3>
+const facts = (t: Copy, whose: string, which: readonly (keyof Copy['facts'])[]) => `<h3>${esc(whose)}</h3>
 <dl>
 ${which.map((k) => `<div><dt>${esc(t.facts[k])}</dt><dd data-fact="${k}"></dd></div>`).join('\n')}
 </dl>`;
 
-/** KHE's own front page: the globe is there to bring people to it. */
-const KHE = 'https://khe.ee/';
-const HERE = 'https://kuul.khe.ee/';
+const SITE = 'https://kuul.khe.ee';
+/** What differs beside the words. KHE's own front page: the globe is there to bring people to it. */
+const OF = {
+  et: { khe: 'https://khe.ee/', locale: 'et_EE', inChat: 'lumi.jpg' },
+  en: { khe: 'https://khe.ee/en/', locale: 'en_GB', inChat: 'lumi-en.jpg' },
+} as const satisfies Record<Language, { khe: string; locale: string; inChat: string }>;
 /** What a search engine reads of the page. */
-const DATA = {
-  '@context': 'https://schema.org', '@type': 'WebApplication', name: t.title, url: HERE, description: t.description, inLanguage: 'et',
-  applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', image: `${HERE}jaga.jpg`,
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }, publisher: { '@type': 'Organization', name: 'KHE', url: KHE },
-};
+const dataOf = (t: Copy, language: Language) => ({
+  '@context': 'https://schema.org', '@type': 'WebApplication', name: t.title, url: `${SITE}${PATHS[language]}`, description: t.description, inLanguage: language,
+  applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', image: `${SITE}/jaga.jpg`,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }, publisher: { '@type': 'Organization', name: 'KHE', url: 'https://khe.ee/' },
+});
 /** The waiting globe, small, in the page itself: a slow network brings the sharp one seconds later. */
 const AT_ONCE = `data:image/webp;base64,${readFileSync(new URL('ootab-kohe.webp', import.meta.url), 'base64')}`;
 /** Facebook, Messenger and others keep a picture by its address, so a picture made again has a new one. */
-const IN_CHAT = `lumi.jpg?${createHash('sha256').update(readFileSync(new URL('../static/lumi.jpg', import.meta.url))).digest('hex').slice(0, 8)}`;
+const inChat = (file: string) => `${file}?${createHash('sha256').update(readFileSync(new URL(`../static/${file}`, import.meta.url))).digest('hex').slice(0, 8)}`;
 const mark = '<img src="/khe.svg" alt="" width="28" height="28">';
 
 /** A page of KHE's, not of the shop: no shop header, footer or link to it. */
-export function render(): string {
+export function render(language: Language): string {
+  const { t, names } = PAGES[language];
+  const { khe, locale, inChat: picture } = OF[language];
+  const src = `..${PATHS[language].replace(/\w+\//g, '../')}src`;
+  /** Buttons for who and what is in the yard; the snowmen's own counts them. */
+  const yard = `<button type="button" data-men aria-label=""><svg viewBox="0 0 32 32" aria-hidden="true">${MAN}</svg><b data-count aria-hidden="true"></b></button>
+${OWN.map((k) => `<button type="button" data-own="${k}" aria-label="${esc(names.yard[k])}" aria-pressed="false"><svg viewBox="0 0 32 32" aria-hidden="true">${YARD[k]}</svg></button>`).join('\n')}`;
+  const wallDots = colours.map((c, i) => dot('colour', c.hex, 'dot' in c ? c.dot : c.hex, names.colours[i] ?? '')).join('\n');
+  const frameDots = FRAMES.map((hex, i) => dot('frame', String(i), hex, names.frames[i] ?? '')).join('\n');
   return `<!doctype html>
-<html lang="et">
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -101,26 +107,26 @@ export function render(): string {
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <title>${esc(t.title)} | KHE</title>
 <meta name="description" content="${esc(t.description)}">
-<link rel="canonical" href="${HERE}">
+<link rel="canonical" href="${SITE}${PATHS[language]}">
 <link rel="icon" href="/khe.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="KHE">
-<meta property="og:locale" content="et_EE">
+<meta property="og:locale" content="${locale}">
 <meta property="og:title" content="${esc(t.chatTitle)}">
 <meta property="og:description" content="${esc(t.chatText)}">
-<meta property="og:image" content="${HERE}${IN_CHAT}">
+<meta property="og:image" content="${SITE}/${inChat(picture)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">${JSON.stringify(DATA)}</script>
+<script type="application/ld+json">${JSON.stringify(dataOf(t, language))}</script>
 <link rel="preload" as="image" href="/ootab.webp">
 <script src="/algus.js"></script>
-<link rel="stylesheet" href="../src/styles/lumekuul.css">
+<link rel="stylesheet" href="${src}/styles/lumekuul.css">
 </head>
 <body>
 <main data-state="empty">
 <header>
-<a class="khe" href="${KHE}" aria-label="${esc(t.khe)}">${mark}<span>KHE<b>.ee</b></span></a>
+<a class="khe" href="${khe}" aria-label="${esc(t.khe)}">${mark}<span>KHE<b>.ee</b></span></a>
 <button type="button" class="round" data-open="about" aria-label="${esc(t.about)}">${icon('info')}</button>
 </header>
 <h1>${esc(t.title)}</h1>
@@ -181,7 +187,7 @@ ${yard}
 <div class="part">
 <div data-part="walls">
 <div class="kinds" role="group" aria-label="${esc(t.walls)}">
-${choice('wall', WALLS, kinds.walls)}
+${choice('wall', WALLS, names.walls)}
 </div>
 <div class="colours many" role="group" aria-label="${esc(t.colour)}">
 ${wallDots}
@@ -189,10 +195,10 @@ ${wallDots}
 </div>
 <div data-part="door" hidden>
 <div class="kinds" role="group" aria-label="${esc(t.door)}">
-${choice('door', DOORS, kinds.doors)}
+${choice('door', DOORS, names.doors)}
 </div>
 <div class="colours" role="group" aria-label="${esc(t.colour)}">
-${PAINTS.map((hex, i) => dot('paint', String(i), hex, kinds.paints[i] ?? '')).join('\n')}
+${PAINTS.map((hex, i) => dot('paint', String(i), hex, names.paints[i] ?? '')).join('\n')}
 </div>
 <p data-door-hint>${esc(t.doorHint)}</p>
 <div class="doors">
@@ -207,7 +213,7 @@ ${PAINTS.map((hex, i) => dot('paint', String(i), hex, kinds.paints[i] ?? '')).jo
 </div>
 <div data-part="windows" hidden>
 <div class="kinds" role="group" aria-label="${esc(t.windows)}">
-${choice('panes', WINDOWS, kinds.windows)}
+${choice('panes', WINDOWS, names.windows)}
 </div>
 <div class="colours" role="group" aria-label="${esc(t.frames)}">
 ${frameDots}
@@ -246,7 +252,7 @@ ${yard}
 </div>
 <p>${esc(t.places)}</p>
 <button type="button" data-random>${icon('dice')}${esc(t.anywhere)}</button>
-${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('house')}${esc(p.name)}</button>`).join('\n')}
+${names.places.map(([name], i) => `<button type="button" data-place="${String(i)}">${icon('house')}${esc(name)}</button>`).join('\n')}
 </div>
 </dialog>
 <dialog class="search sign" data-dialog="sign" aria-labelledby="silt">
@@ -291,10 +297,10 @@ ${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('
 <canvas class="bare" width="1040" height="560" aria-hidden="true" data-bare></canvas>
 <p class="hint" data-shape></p>
 </div>
-${facts(t.register, ['year', 'floors', 'walls', 'roof', 'base'])}
+${facts(t, t.register, ['year', 'floors', 'walls', 'roof', 'base'])}
 <p class="hint" role="status" data-register></p>
 <div data-from-map>
-${facts(t.map, ['size', 'height', 'trees'])}
+${facts(t, t.map, ['size', 'height', 'trees'])}
 </div>
 </div>
 <div data-usual>
@@ -304,9 +310,9 @@ ${t.aboutParts.map(told).join('\n')}
 <summary>${esc(t.aboutData)}</summary>
 ${t.aboutLink.map((p) => `<p>${esc(p)}</p>`).join('\n')}
 </details>
-<a class="more" href="${KHE}">${mark}${esc(t.more)}</a>
+<a class="more" href="${khe}">${mark}${esc(t.more)}</a>
 </dialog>
-<script type="module" src="../src/islands/lumekuul.ts"></script>
+<script type="module" src="${src}/islands/lumekuul.ts"></script>
 </body>
 </html>
 `;

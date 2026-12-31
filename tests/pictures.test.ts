@@ -1,17 +1,18 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { lumekuul as t } from '../web/content/copy/lumekuul.ts';
+import { PAGES, type Language } from '../web/content/copy/index.ts';
 import { render } from '../web/pages/lumekuul.ts';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url));
 
-test('the picture that a chat shows has the words of the plate: else run scripts/pictures.mjs <address> lumi', () => {
-  expect(JSON.parse(read('lumi-plate.json').toString())).toBe(t.who);
+const SHOWN: readonly [Language, string][] = [['et', 'lumi.jpg'], ['en', 'lumi-en.jpg']];
+
+test.each(SHOWN)('the picture that a chat shows (%s) has the words of the plate: else run scripts/pictures.mjs <address> with its name', (language, picture) => {
+  expect((JSON.parse(read('lumi-plate.json').toString()) as Record<string, string>)[picture]).toBe(PAGES[language].t.who);
 });
 
-test('a picture made again has a new address, since chats keep the one they have seen', () => {
-  const hash = createHash('sha256').update(read('../web/static/lumi.jpg')).digest('hex');
-  const address = /og:image" content="https:\/\/kuul\.khe\.ee\/lumi\.jpg\?([0-9a-f]{8})"/.exec(render())?.[1];
-  expect(address).toBe(hash.slice(0, 8));
+test.each(SHOWN)('a picture made again (%s) has a new address, since chats keep the one they have seen', (language, picture) => {
+  const hash = createHash('sha256').update(read(`../web/static/${picture}`)).digest('hex');
+  expect(render(language)).toContain(`og:image" content="https://kuul.khe.ee/${picture}?${hash.slice(0, 8)}"`);
 });
