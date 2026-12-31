@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib';
+import { blueprint } from '../houses/mamma.ts';
 import { expect as baseExpect, test, type Page } from '@playwright/test';
 import { paints } from '../web/content/copy/lumekuul.ts';
 import { bare, fromLink, toLink } from '../web/src/globe/link.ts';
@@ -44,6 +45,7 @@ async function open(page: Page, search: 'ok' | 'down' = 'ok', hash = '', fresh =
     return r.fulfill({ json: { addresses: known ? [shed, at({})] : [] }, headers: { 'access-control-allow-origin': '*' } });
   });
   if (!withStore.has(page)) await page.route('**/api/l/*', (r) => r.fulfill({ status: 503 }));
+  await page.route('**/api/maja/*', (r) => (r.request().url().endsWith('/mamma') ? r.fulfill({ json: blueprint }) : r.fulfill({ status: 404, json: {} })));
   // only the part after # changes: the page would not load again
   if (fresh) await page.goto('about:blank');
   await page.goto(`/${hash}`);
@@ -458,6 +460,79 @@ test('a long address stays whole under the plate, and a link that comes while it
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => location.hash)).toBe(NOWHERE);
+});
+
+/** The Mamma factory, made by hand, at the place of the invented house. */
+const byHand = (hand: string) => toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: null, changes: NO_CHANGES, hand, words: { address: 'Männi tee 7', sign: 'Mamma tehas' } }, paints);
+
+test('a building made by hand opens without the state, cannot be put right, and is sent on with other words', async ({ page }) => {
+  await open(page, 'down', byHand('mamma'));
+  await page.route('**/api/eelvaade/**', (r) => r.abort());
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Mamma tehas');
+  await reveal(page);
+  await expect(page.getByText('See hoone on päriselt olemas.')).toBeVisible();
+  await expect(button(page, 'Kohenda maja')).toBeHidden();
+  await button(page, 'Mis siin on päris?').click();
+  await expect(page.getByText('Selle hoone tegime käsitsi foto järgi.')).toBeVisible();
+  await expect(page.getByText('Uks, aknad ja värvid on meie pakutud või käsitsi valitud.')).toBeHidden();
+  await page.keyboard.press('Escape');
+  // the name stays in the address bar, also over a reload
+  await page.reload();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Mamma tehas');
+  expect((await keptIn(page))?.hand).toBe('mamma');
+
+  await button(page, 'Jaga').click();
+  await page.getByLabel('Kellelt?').fill('Vanaisa');
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Muuda')).toBeHidden();
+  await page.locator('[data-open="sign"]').press('Enter');
+  await page.keyboard.type('Meie tehas');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => { const { hand, words } = (await keptIn(page)) ?? {}; return { hand, words }; })
+    .toEqual({ hand: 'mamma', words: { address: 'Männi tee 7', sign: 'Meie tehas', from: 'Vanaisa' } });
+  // and who gets it sees that
+  await open(page, 'down', await page.evaluate(() => location.hash), true);
+  await expect(page.getByText('Vanaisa')).toBeVisible();
+  await reveal(page);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Meie tehas');
+  await expect(page.getByText('See hoone on päriselt olemas.')).toBeVisible();
+});
+
+test('a building made by hand that does not come is asked for again, gives way to an ordinary house, and has no other stand in for it', async ({ page }) => {
+  let refused = 1;
+  await open(page);
+  await page.route('**/api/maja/*', (r) => (refused-- > 0 ? r.fulfill({ status: 503 }) : r.fallback()));
+  await page.goto(`/${byHand('mamma')}`);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Mamma tehas');
+  await reveal(page);
+  await button(page, 'Jaga').click();
+  await page.keyboard.press('Escape');
+  // the plate leads to another address, and an ordinary house can be put right again
+  await page.locator('[data-open="sign"]').press('Enter');
+  await button(page, 'Otsi teine aadress').click();
+  await page.getByRole('combobox', { name: 'Aadress' }).fill('Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(button(page, 'Muuda')).toBeVisible();
+  expect((await keptIn(page))?.hand).toBeUndefined();
+
+  refused = Infinity;
+  await page.goto('about:blank');
+  await page.goto(`/${byHand('mamma')}`);
+  await expect(page.getByText('Maja andmeid ei saa praegu kätte.')).toBeVisible();
+  await expect(globe(page)).not.toHaveAttribute('data-shown');
+});
+
+test('a building made by hand that is not in the store is the ordinary house, and its name stays in the link', async ({ page }) => {
+  await open(page, 'ok', byHand('later'));
+  await reveal(page);
+  expect((await keptIn(page))?.hand).toBe('later');
+  await page.reload();
+  await reveal(page);
+  expect((await keptIn(page))?.hand).toBe('later');
+  // but not once that house is put right: its changes are what is sent from then on
+  await button(page, 'Kohenda maja').click();
+  await expect.poll(async () => (await keptIn(page))?.hand).toBeUndefined();
 });
 
 test('what is written after the link was copied takes back that it is', async ({ page }) => {

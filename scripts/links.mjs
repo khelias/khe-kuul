@@ -39,12 +39,16 @@ async function opens({ name, link }) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  let byHand = false;
+  page.on('request', (r) => { byHand ||= r.url().includes('/api/maja/'); });
   await page.route('**/api/n/**', (r) => r.fulfill({ status: 204 }));
   try {
     await page.goto(`${site}/${link}`);
     await page.locator('main[data-state="sent"]').waitFor({ timeout: 20_000 });
     await page.locator('[data-for="sent"] [data-shake]').click();
     await page.locator('main[data-state="visit"]').waitFor({ timeout: 30_000 });
+    // without it in the store the ordinary house of its place opens, and nothing else says so
+    if (byHand && !(await page.locator('[data-pass]').isVisible())) errors.push('the building made by hand is not in the store');
     say(errors.length === 0, `${name} ${errors.join('; ')}`);
   } catch (e) {
     say(false, `${name}: ${await page.locator('[data-status]').textContent().catch(() => '')} ${e.message.split('\n')[0]}`);

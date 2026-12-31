@@ -5,6 +5,8 @@ import { drawBare } from '../globe/bare.ts';
 import { MOST_MEN, OWN, USUAL_YARD, type Own, type Yard } from '../globe/company.ts';
 import { count } from '../globe/count.ts';
 import { placeOf } from '../globe/steps.ts';
+import { shapeOf } from '../globe/handmade/blueprint.ts';
+import { fetchHandmade } from '../globe/handmade/index.ts';
 import type { Letter } from '../globe/letter.ts';
 import { bare, fromLink, MOST_DOORS, MOST_LIT, toLink, type Kept } from '../globe/link.ts';
 import { shakenByApp, watchPhone } from '../globe/motion.ts';
@@ -19,7 +21,7 @@ import { watchForNewer } from '../globe/newer.ts';
 import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
 import type { House } from '../globe/building.ts';
 import type { Stage, Touch } from '../globe/scene.ts';
-import { readAreas, readFacts, readRecord } from '@khelias/geo/house/register';
+import { NO_FACTS, readAreas, readFacts, readRecord } from '@khelias/geo/house/register';
 import { homeAt, homesIn, isRow } from '@khelias/geo/house/row';
 import { isSmall, NO_CHANGES, same, touched, type Changes, type MoreDoor } from '@khelias/geo/house/shape';
 import { sideOfWall } from '@khelias/geo/house/front';
@@ -102,6 +104,11 @@ function showLetter(): void {
 }
 function turnTo(next: State): void {
   state = page.dataset.state = next;
+  // what was made by hand cannot be put right, only sent on
+  need<HTMLElement>('[data-adopt]').hidden = handmade;
+  // its place stays, so that the one to shake with is in the middle
+  need<HTMLElement>('[data-edit]').style.visibility = handmade ? 'hidden' : '';
+  need<HTMLElement>('[data-pass]').hidden = !handmade;
   all('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== next; });
   showLetter();
   shareName.textContent = whose === 'mended' ? t.back : t.share;
@@ -164,6 +171,8 @@ let rivals: readonly AddressPick[] = [];
 
 /** The side that was guessed to be in front of the house that is there, until it is counted whether it was right. */
 let offered: number | undefined;
+/** Whether the building that is there was made by hand, as its link says, and not worked out. */
+let handmade = false;
 /** Whether a hand has put its front door where it is: until then a touch moves that door, afterwards it brings one more. */
 let placed = false;
 /** Whether it is a row house, by the register or by its link: only then it is asked how many homes it has. */
@@ -192,7 +201,7 @@ stage.catch(() => { tell(t.failed); });
 
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
 const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, inRow });
-const nameOnShelf = ({ code, x, y }: Kept) => code || `${String(x)} ${String(y)}`;
+const nameOnShelf = ({ code, x, y, hand }: Kept) => hand ?? (code || `${String(x)} ${String(y)}`);
 function keep(change: Partial<Kept>): void {
   if (!shown) return;
   shown = { ...shown, ...change };
@@ -424,7 +433,7 @@ function arrive(trouble = ''): void {
   keep({});
   globe?.clear(t.plate);
   turnTo(rest());
-  tell(state === 'visit' ? t.real : '');
+  tell(state !== 'visit' ? '' : handmade ? t.realByHand : t.real);
   // over a house that is there it passes
   if (trouble && shown) say(status, trouble, 7000);
   else if (trouble) tell(trouble);
@@ -616,7 +625,9 @@ function onTheMap(near: readonly TileBuilding[], picks: readonly AddressPick[]):
 }
 
 /** Whether `build` would now get what it needs for the house of a link. */
-async function comes({ picks }: Wish, signal: AbortSignal): Promise<boolean> {
+async function comes({ picks, hand }: Wish, signal: AbortSignal): Promise<boolean> {
+  const made = hand ? await fetchHandmade(hand, signal, SHAPES_MS) : 'none';
+  if (made !== 'none') return made !== null;
   const [first] = picks;
   if (!first) return false;
   const { buildings, whole } = await fetchTileBuildings(first, fetch, signal, undefined, SHAPES_MS);
@@ -629,7 +640,7 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
   const began = performance.now();
   missed = false;
   const attempt = (left: number): void => {
-    build(wish, signal, from).then(
+    (wish.hand ? buildByHand(wish, wish.hand, signal, from) : build(wish, signal, from)).then(
       (trouble) => {
         if (signal.aborted) return;
         // who opened a link has no other way to ask again
@@ -642,6 +653,31 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
     );
   };
   attempt(2);
+}
+
+/** What the page knows of the building that has just come into the globe. */
+function settleIn({ kept, known: told, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
+  Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known | null; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
+  // another house that is only looked for leaves this one its name
+  plate?.abort();
+  plate = names;
+  whose = from;
+  cameBy = short ?? null;
+  rivals = others;
+  other.hidden = rivals.length < 2;
+  shown = kept;
+  handmade = !told;
+  offered = before;
+  placed = put;
+  inRow = row;
+  lighting = Array.isArray(kept.lit);
+  known = told;
+  tellHouse();
+  countShown(from !== 'sent', { way, again });
+  // one that is on the shelf already is kept up to date there
+  const name = nameOnShelf(shown);
+  made = typed || (from !== 'sent' && globes().some((g) => g.house === name));
+  unasked = typed || way === 'random';
 }
 
 /** Puts it into the globe; gives back what went wrong, or nothing. */
@@ -723,31 +759,18 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     names.abort();
     return '';
   }
-  // another house that is only looked for leaves this one its name
-  plate?.abort();
-  plate = names;
-  whose = from;
-  cameBy = short ?? null;
-  rivals = same ?? there.map(({ pick }) => pick);
-  other.hidden = rivals.length < 2;
   // the link says no more than it has to: most houses are found by their middle alone
   const [x, y] = [Math.round(main.x), Math.round(main.y)];
   const by = pickBuilding(around, { ehrCode: '', adsOid: '', x, y });
   const code = main.ehr && by?.ehr === main.ehr && by.etak === main.etak ? '' : number;
   // the address as it was chosen: looked up by its building it may come out as another one of the same house
   const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
-  shown = { code, x, y, color, facts, changes: stands.changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(stands.front !== undefined && { front: stands.front }), ...(stands.homes && { homes: stands.homes }), ...(stands.rowLeft && { rowLeft: stands.rowLeft }), ...(lit && { lit }), ...(hand && { hand }), ...(together && { words: together }) };
-  offered = lies ? stands.front : before;
-  placed = put ?? wished.door !== null;
-  inRow = rowBefore ?? (homes !== undefined || (!!chosenHere && isRow(record)));
-  lighting = Array.isArray(lit);
-  known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };
-  tellHouse();
-  countShown(from !== 'sent', { way, again });
-  // one that is on the shelf already is kept up to date there
-  const name = nameOnShelf(shown);
-  made = typed || (from !== 'sent' && globes().some((g) => g.house === name));
-  unasked = typed || way === 'random';
+  settleIn({
+    kept: { code, x, y, color, facts, changes: stands.changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(stands.front !== undefined && { front: stands.front }), ...(stands.homes && { homes: stands.homes }), ...(stands.rowLeft && { rowLeft: stands.rowLeft }), ...(lit && { lit }), ...(hand && { hand }), ...(together && { words: together }) },
+    known: { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false },
+    from, way, again, short, typed, names, rivals: same ?? there.map(({ pick }) => pick), offered: lies ? stands.front : before, placed: put ?? wished.door !== null,
+    inRow: rowBefore ?? (homes !== undefined || (!!chosenHere && isRow(record))),
+  });
   showStyle();
   addressed = label ?? '';
   if (label !== undefined) namePlate();
@@ -759,6 +782,26 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     // a picture made before the plate had its address
     if (sheet.open) void makePicture();
   });
+  return '';
+}
+
+/** Puts a building that was made by hand into the globe: nothing is asked of the state, and the rest of its link goes on as it came. */
+async function buildByHand(wish: Wish, hand: string, signal: AbortSignal, from: Whose): Promise<string> {
+  const { picks: [first], color = '', facts = null, changes = NO_CHANGES, trees, yard, front, homes, rowLeft, lit, words, again, short, inRow: row = homes !== undefined } = wish;
+  if (!first) return t.noAddress;
+  const [on, made] = await Promise.all([stage, fetchHandmade(hand, signal, SHAPES_MS)]);
+  if (!on) return t.noWebgl;
+  if (!made) return t.busy;
+  if (made === 'none') return build(wish, signal, from);
+  const { ehrCode: code, x, y } = first;
+  const main = shapeOf(made, x, y);
+  const address = words?.address ?? t.nameless;
+  await on.show({ main, all: [main], label: words?.sign ?? address, facts: facts ?? NO_FACTS, color, changes, hand: made, gift: from !== 'mine', ...(yard && { yard }) }, signal);
+  if (signal.aborted) return '';
+  settleIn({ kept: { code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words }, known: null, from, again, short, inRow: row });
+  addressed = address;
+  namePlate();
+  naming = Promise.resolve();
   return '';
 }
 
@@ -887,6 +930,13 @@ function turnToPart(next: string): void {
   pickDoor();
 }
 tapped('[data-tab]', (b) => { turnToPart(b.dataset.tab ?? ''); });
+/** An ordinary house that stands in for one made by hand becomes this one for good when somebody takes it: its changes are what is
+ * sent from then on, also when the other comes into the store. */
+function dropName(): void {
+  if (!shown?.hand || handmade) return;
+  if (made) forget(nameOnShelf(shown));
+  keep({ hand: undefined });
+}
 function putRight(): void {
   // most houses have no lower roof to open
   const none = !globe?.low().length;
@@ -894,23 +944,33 @@ function putRight(): void {
   const flat = !globe?.roomy();
   need<HTMLElement>('[data-tab="yard"]').hidden = flat;
   if ((none && part === 'open') || (flat && part === 'yard')) turnToPart('walls');
-  // what is put right here is this house, also when the one of the link's name can be drawn one day
-  if (shown?.hand) keep({ hand: undefined });
+  dropName();
   turnTo('edit');
   pickDoor();
 }
 tapped('[data-edit]', putRight);
 /** A sent house becomes the person's own to put right; its sender's words do not go on with it. */
-tapped('[data-adopt]', () => {
+function takeOver(as: Whose): void {
   if (!shown) return;
-  whose = 'mended';
+  whose = as;
   // the sender may only have been offered that door, and who lives there knows better
   placed = false;
   // the house keeps the name that it came with
   const { address, sign } = shown.words ?? {};
+  dropName();
   keep({ words: { ...(address && { address }), ...(sign && { sign }) } });
   tell('');
+}
+tapped('[data-adopt]', () => {
+  takeOver('mended');
   putRight();
+});
+/** One that was made by hand is sent on with the person's own words. */
+tapped('[data-pass]', () => {
+  made = true;
+  takeOver('mine');
+  turnTo('shown');
+  share();
 });
 tapped('[data-other]', () => {
   const [now, next, ...others] = rivals;
@@ -1198,7 +1258,7 @@ async function makePicture(): Promise<void> {
   showFile(framed, made);
   save.disabled = false;
 }
-tapped('[data-share]', () => {
+function share(): void {
   given.textContent = wentTo.textContent = '';
   sendName.textContent = hasSheet({ url: location.href }) ? t.send : t.copy;
   by.value = shown?.words?.from ?? by.value;
@@ -1208,7 +1268,8 @@ tapped('[data-share]', () => {
   makeReady();
   sheet.showModal();
   void makePicture();
-});
+}
+tapped('[data-share]', share);
 sheet.addEventListener('close', dropPicture);
 save.addEventListener('click', () => {
   if (!wallpaper) return;
@@ -1359,7 +1420,10 @@ let drawn: { main: TileBuilding; quarter: number } | null = null;
  * asked for a sent house, is asked now. */
 function tellHouse(): void {
   const house = state === 'sent' || state === 'busy' ? null : known;
-  need<HTMLElement>('[data-any]').hidden = !!house;
+  const hand = handmade && state !== 'sent' && state !== 'busy';
+  need<HTMLElement>('[data-any]').hidden = !!house || hand;
+  need<HTMLElement>('[data-by-hand]').hidden = !hand;
+  need<HTMLElement>('[data-usual]').hidden = hand;
   need<HTMLElement>('[data-house]').hidden = !house;
   if (!house || !about.open) return;
   const { main, number, outlined, trees, record } = house;

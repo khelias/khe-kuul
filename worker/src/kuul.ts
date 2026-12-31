@@ -1,6 +1,7 @@
-// The snow globe's own Worker, kuul.khe.ee: the house shapes from R2, the sums of what is done there, and what short links open, locked. Everything else is
-// a static file, which Cloudflare answers without waking this, so only a new house, a counted step and a short link go against the free daily quota.
+// The snow globe's own Worker, kuul.khe.ee: the house shapes from R2, the sums of what is done there, what short links open, locked, and the houses made by hand. Everything else is
+// a static file, which Cloudflare answers without waking this, so only a new house, a counted step, a short link and a house made by hand go against the free daily quota.
 import { STEPS } from '../../web/src/globe/steps.ts';
+import { house } from './houses.ts';
 import { json } from './json.ts';
 import { add, allowed, fromHere, locked, MOST_LOCKED, MOST_STEPS, type Limit, type LockedDb } from './locked.ts';
 import { tile, type Geo3dBucket } from '@khelias/geo/tiles';
@@ -8,7 +9,7 @@ import { tile, type Geo3dBucket } from '@khelias/geo/tiles';
 export interface KuulEnv {
   /** public Maa- ja Ruumiamet 500 m LoD2 building tiles (wrangler.jsonc r2_buckets) */
   GEO3D?: Geo3dBucket;
-  /** the sums and the locked texts of migrations (wrangler.jsonc d1_databases) */
+  /** the sums, the locked texts and the houses of migrations (wrangler.jsonc d1_databases) */
   COUNTS?: LockedDb;
   /** wrangler.jsonc ratelimits, each by the minute and the address it comes from */
   COUNT_LIMIT?: Limit;
@@ -47,10 +48,12 @@ export async function handle(request: Request, env: KuulEnv, now = new Date()): 
   const url = new URL(request.url);
   const step = /^\/api\/n\/([a-z]+)$/.exec(url.pathname)?.[1];
   const id = /^\/api\/l\/([0-9A-Za-z]{22})$/.exec(url.pathname)?.[1];
+  const name = /^\/api\/maja\/([a-z0-9]{1,12})$/.exec(url.pathname)?.[1];
   const answer = step !== undefined ? await count(request, step, env, now)
     : id !== undefined ? await locked(request, id, env.COUNTS, env.LOCK_LIMIT, now, atMost(MOST_LOCKED, env))
-      : url.pathname.startsWith('/api/eelvaade/') ? await tile(request, url, env.GEO3D)
-        : json({ error: 'not found' }, 404);
+      : name !== undefined ? await house(request, name, env.COUNTS)
+        : url.pathname.startsWith('/api/eelvaade/') ? await tile(request, url, env.GEO3D)
+          : json({ error: 'not found' }, 404);
   for (const [name, value] of Object.entries(HEADERS)) answer.headers.set(name, value);
   return answer;
 }

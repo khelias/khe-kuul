@@ -154,6 +154,7 @@ ${yard}
 <div class="two three">
 <button type="button" class="quiet" data-shake>${icon('globe')}${esc(t.shake)}</button>
 <button type="button" class="quiet" data-adopt>${icon('brush')}${esc(t.fix)}</button>
+<button type="button" class="quiet" data-pass hidden>${icon('share')}${esc(t.share)}</button>
 <button type="button" class="quiet" data-keep>${icon('picture')}${esc(t.keep)}</button>
 </div>
 </div>
@@ -281,6 +282,7 @@ ${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('
 <dialog class="about" data-dialog="about" aria-labelledby="mis-on-paris">
 <div class="head"><h2 id="mis-on-paris" tabindex="-1" autofocus>${esc(t.about)}</h2><button type="button" class="cross" data-close aria-label="${esc(t.close)}">${icon('cross')}</button></div>
 <div data-any>${told(t.aboutAny)}</div>
+<div data-by-hand hidden>${told(t.aboutByHand)}</div>
 <div data-house hidden>
 <canvas class="bare" width="1040" height="560" aria-hidden="true" data-bare></canvas>
 <p class="hint" data-shape></p>
@@ -288,7 +290,9 @@ ${facts(t.register, ['year', 'floors', 'walls', 'roof', 'base'])}
 <p class="hint" role="status" data-register></p>
 ${facts(t.map, ['size', 'height', 'trees'])}
 </div>
+<div data-usual>
 ${t.aboutParts.map(told).join('\n')}
+</div>
 <details>
 <summary>${esc(t.aboutData)}</summary>
 ${t.aboutLink.map((p) => `<p>${esc(p)}</p>`).join('\n')}

@@ -17,7 +17,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['web/build/**/*.ts', 'tests/**/*.ts', 'e2e/**/*.ts', '*.config.ts'],
+    files: ['web/build/**/*.ts', 'tests/**/*.ts', 'houses/**/*.ts', 'e2e/**/*.ts', '*.config.ts'],
     languageOptions: { globals: globals.node },
   },
 ]);

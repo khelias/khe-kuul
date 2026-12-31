@@ -4,7 +4,7 @@
 # Usage: scripts/d1-restore-check.sh
 set -euo pipefail
 die() { echo "d1-restore-check: $1" >&2; exit 1; }
-db=khe-kuul binding=COUNTS tables=(counts locked d1_migrations)
+db=khe-kuul binding=COUNTS tables=(counts locked houses d1_migrations)
 cd "$(dirname "$0")/.." || exit 1
 wrangler=node_modules/.bin/wrangler
 [ -x "$wrangler" ] || die "no wrangler; run npm ci"

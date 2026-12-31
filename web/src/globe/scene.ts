@@ -5,6 +5,8 @@ import { buildHouse, buildNeighbour, type House } from './building.ts';
 import { USUAL_YARD, type Own, type Yard } from './company.ts';
 import { FIGURES } from './figures.ts';
 import { buildGlass } from './glass.ts';
+import type { Blueprint } from './handmade/blueprint.ts';
+import { dress } from './handmade/dress.ts';
 import { watchHand } from '@khelias/geo/house/hand';
 import { makeKit, type Kit } from './kit.ts';
 import type { Kept } from './link.ts';
@@ -48,6 +50,8 @@ export interface Shown {
   lit?: Kept['lit'];
   /** what lies round a house chosen here, by which its front door's side is guessed, and its short address */
   guess?: { around: Around; address: string } | null;
+  /** it was made by hand: this is drawn in place of what would be worked out from `main` */
+  hand?: Blueprint;
   /** it came in a link: at the turn of the year it has fireworks */
   gift: boolean;
 }
@@ -267,7 +271,7 @@ export function openStage(host: HTMLElement): Stage | null {
     const [first] = now?.placed ?? [];
     if (!land || !now || !first) return;
     home = layer(land.group, home);
-    house = buildHouse(first, now.facts, now.color, home.kit, true, now.changes, now.opened, now);
+    house = now.hand ? dress(first, now.hand, home.kit) : buildHouse(first, now.facts, now.color, home.kit, true, now.changes, now.opened, now);
     home.group.add(house.group);
     house.mark(marked);
   };
@@ -371,6 +375,12 @@ export function openStage(host: HTMLElement): Stage | null {
 
   const build = ({ areas = null, ...shown }: Shown): Standing => {
     marked = null;
+    if (shown.hand) {
+      const { main, changes, front, homes, rowLeft, hand: { radius, turn } } = shown;
+      now = { ...shown, radius, low: [], opened: { building: main, posts: [], beams: [] }, placed: [], turn, guessed: null };
+      buildAll();
+      return { changes, front, homes, rowLeft };
+    }
     const main = mended(shown.main);
     const radius = glassRadius(main);
     const low = lowParts(main);

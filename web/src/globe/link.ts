@@ -30,7 +30,7 @@ export interface Kept {
   homes?: number;
   /** where one's own door is in the gable: the homes' other doors are on the side to its left, not on the one to its right */
   rowLeft?: true;
-  /** The name of a building made by hand, not drawn yet. It is kept, and the
+  /** The name of a building made by hand in our store (handmade/index.ts). It is kept also when there is none of that name, and the
    * building of the packed part stands there then. */
   hand?: string;
   /** what is lit where not everything is: one's own home, or these windows */

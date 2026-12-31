@@ -1,6 +1,7 @@
 // A short link for any text: the browser locks the text and our server keeps it locked, under a name that is made from the
 // key. The key is only in the link, after its #, so whoever keeps the text cannot read it. It knows nothing of globes.
 import { fromDigits, toDigits } from './digits.ts';
+import { inTime } from './intime.ts';
 
 const KEY_BYTES = 16;
 /** Letters and digits that hold 16 bytes, whatever they are. */
@@ -77,23 +78,17 @@ export async function shorten(text: string, fetchFn: typeof fetch = fetch): Prom
 
 /** The text behind a short link: `gone` when there is none for it or the link is not whole, `down` when the server does not say. */
 export async function lengthen(short: string, signal: AbortSignal, ms: number, fetchFn: typeof fetch = fetch): Promise<{ text: string } | 'gone' | 'down'> {
-  // by hand: AbortSignal.any is not in every phone yet
-  const ctrl = new AbortController();
-  const stop = () => { ctrl.abort(); };
-  const timer = setTimeout(stop, ms);
-  signal.addEventListener('abort', stop, { once: true });
   try {
     const id = await idOf(short);
     if (!id) return 'gone';
-    const answer = await fetchFn(`/api/l/${id}`, { signal: ctrl.signal });
-    if (answer.status === 404) return 'gone';
-    if (!answer.ok) return 'down';
-    const text = await unlock(short, new Uint8Array(await answer.arrayBuffer()));
-    return text === null ? 'gone' : { text };
+    return await inTime(signal, ms, async (inside) => {
+      const answer = await fetchFn(`/api/l/${id}`, { signal: inside });
+      if (answer.status === 404) return 'gone';
+      if (!answer.ok) return 'down';
+      const text = await unlock(short, new Uint8Array(await answer.arrayBuffer()));
+      return text === null ? 'gone' : { text };
+    });
   } catch {
     return 'down';
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
   }
 }

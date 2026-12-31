@@ -22,8 +22,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   how many homes a row house has (13; one's own is the one with the front door, and an `l` says that with that door in
   the gable the others' are to its left), what is lit (14), and
   what the plate says in place of the address (15), which stays in the link beside it. 7 and 9 are promised
-  to the neighbourhood, whose own window is in 14, so 8 stays unused. 16 names a building made
-  by hand, kept but not drawn yet. A link
+  to the neighbourhood, whose own window is in 14, so 8 stays unused. 16 names a building made by
+  hand ([ADR-002](docs/decisions/002-a-building-made-by-hand-is-data-in-our-store.md)). A link
   without a field means what it meant before the field: pale frames, invented trees, one snowman, one
   door, equal windows, a long side in front (`sideOf`), one home, windows lit as the house has them. The
   words are anybody's text: only ever written as text, and shown as the sender's.
@@ -53,6 +53,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - `pbpaste | node scripts/delete.mjs --yes` deletes what a short link opens, when somebody asks for
   it: the link is a stranger's text and never goes on a command line.
 - `scripts/d1-restore-check.sh` proves that the database can be restored.
+- `node scripts/house.mjs proov|live <file>` keeps a building made by hand in the store, or says whether it has what the
+  file says. One made for somebody is never in this repo (ADR-002).
 
 ## What is not plain from the code
 
