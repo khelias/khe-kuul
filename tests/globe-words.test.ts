@@ -57,7 +57,7 @@ describe('the words that go with a globe', () => {
     expect(clean('a' + '\u0301\u0302\u200d'.repeat(20), 80).length).toBeLessThan(5);
     expect(clean('❤️ 👨‍👩‍👧 🏃🏽‍♀️', 80)).toBe('❤️ 👨‍👩‍👧 🏃🏽‍♀️');
     expect([...clean('🎆'.repeat(200), 80)]).toHaveLength(80);
-    const long = fromTail('x', toTail('x', { address: 'õ'.repeat(500), from: '🎆'.repeat(500), words: 'ä'.repeat(500), frame: '1'.repeat(500), trees: '1'.repeat(500), yard: '1'.repeat(500), doors: '1'.repeat(500), panes: '1'.repeat(500), front: '1'.repeat(500), homes: '1'.repeat(500), lit: '1'.repeat(500), sign: 'š'.repeat(500) }));
+    const long = fromTail('x', toTail('x', { address: 'õ'.repeat(500), from: '🎆'.repeat(500), words: 'ä'.repeat(500), frame: '1'.repeat(500), trees: '1'.repeat(500), yard: '1'.repeat(500), doors: '1'.repeat(500), panes: '1'.repeat(500), front: '1'.repeat(500), homes: '1'.repeat(500), lit: '1'.repeat(500), sign: 'š'.repeat(500), hand: 'z'.repeat(500) }));
     expect(Object.entries(long).map(([k, v]) => [k, [...String(v)].length])).toEqual(Object.entries(LONGEST));
   });
 

@@ -30,6 +30,9 @@ export interface Kept {
   homes?: number;
   /** where one's own door is in the gable: the homes' other doors are on the side to its left, not on the one to its right */
   rowLeft?: true;
+  /** The name of a building made by hand, not drawn yet. It is kept, and the
+   * building of the packed part stands there then. */
+  hand?: string;
   /** what is lit where not everything is: one's own home, or these windows */
   lit?: 'home' | OnWall[];
   words?: Words;
@@ -130,7 +133,7 @@ const readLit = (text: string): Kept['lit'] | null => {
 };
 
 /** `colours` keeps its order: a link holds a place in it. */
-export function toLink({ code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, words = {} }: Kept, colours: readonly string[]): string {
+export function toLink({ code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words = {} }: Kept, colours: readonly string[]): string {
   const { door, doors, gone, added, open, panes, style } = changes;
   const numbered = /^\d{9}$/.test(code);
   const chosen = STYLE.map((k) => style[k]);
@@ -152,7 +155,7 @@ export function toLink({ code, x, y, color, facts, changes, trees, yard, front, 
   n *= CHECK;
   const text = toDigits(n);
   const own = yard && spellYard(yard);
-  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }), ...(homes && { homes: `${DIGITS[homes] ?? ''}${rowLeft ? 'l' : ''}` }), ...(lit && { lit: spellLit(lit) }) });
+  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }), ...(homes && { homes: `${DIGITS[homes] ?? ''}${rowLeft ? 'l' : ''}` }), ...(lit && { lit: spellLit(lit) }), ...(hand && { hand }) });
   return `#${text}${tail && `-${tail}`}`;
 }
 
@@ -198,11 +201,11 @@ export function fromLink(hash: string, colours: readonly string[]): Kept | null 
     changes = { ...NO_CHANGES, door: doors ? (spots[0] ?? null) : null, gone: spots.slice(doors, doors + gone), added: spots.slice(doors + gone), open, style };
   }
   if (color === undefined || n > 0n) return null;
-  const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', homes: row = '', lit: lights = '', ...words } = fromTail(text, tail);
+  const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', homes: row = '', lit: lights = '', hand = '', ...words } = fromTail(text, tail);
   const yard = own ? readYard(own) : null;
   const front = /^\d{1,3}$/.test(faces) && Number(faces) < 360 ? Number(faces) : null;
   const lit = readLit(lights);
   // the first colour is what every house had before there was a choice
   changes = { ...changes, doors: readDoors(doors), panes: readPanes(panes), style: { ...changes.style, frame: Number(/^\d{1,2}$/.test(frame) && frame) } };
-  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...readHomes(row), ...(lit && { lit }), ...(Object.keys(words).length > 0 && { words }) };
+  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...readHomes(row), ...(lit && { lit }), ...(/^[a-z0-9]+$/.test(hand) && { hand }), ...(Object.keys(words).length > 0 && { words }) };
 }

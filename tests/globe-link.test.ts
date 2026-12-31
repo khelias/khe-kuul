@@ -97,12 +97,17 @@ describe('a link to a globe', () => {
   it('is read when everything in it is as long as it may be', () => {
     const many = Array.from({ length: MOST }, () => wall);
     const long = toLink({
-      ...kept, code: '199900001', trees: true, front: 359, homes: MOST_HOMES, rowLeft: true, lit: Array.from({ length: MOST_LIT }, () => wall), yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
+      ...kept, code: '199900001', trees: true, front: 359, homes: MOST_HOMES, rowLeft: true, hand: 'z'.repeat(12), lit: Array.from({ length: MOST_LIT }, () => wall), yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
       changes: { ...NO_CHANGES, door: wall, gone: many, added: many, open: Array.from({ length: MOST_OPEN }, () => wall), doors: Array.from({ length: MOST_DOORS }, () => ({ ...wall, kind: 1, paint: 1 })), panes: Array.from({ length: MOST_PANES }, () => ({ ...wall, kind: 1 })) },
       words: { address: '🎆'.repeat(80), from: '🎆'.repeat(30), words: '🎆'.repeat(80), sign: '🎆'.repeat(80) },
     }, COLOURS);
     const back = fromLink(long, COLOURS);
     expect([back?.words?.words, back?.words?.sign, back?.changes.doors.length, back?.changes.panes.length, back?.front, back?.homes, back?.lit?.length]).toEqual(['🎆'.repeat(80), '🎆'.repeat(80), MOST_DOORS, MOST_PANES, 359, MOST_HOMES, MOST_LIT]);
+  });
+
+  it('keeps the name of a building made by hand, also one that this page does not have', () => {
+    for (const hand of ['mamma', 'later']) expect(there({ ...kept, hand })).toEqual({ ...kept, hand });
+    expect(fromLink(toLink({ ...kept, hand: '<b>' }, COLOURS), COLOURS)).toEqual(kept);
   });
 
   it('keeps the homes of a row house and what is lit, and has none when it says nothing or nonsense of them', () => {
