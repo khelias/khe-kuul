@@ -858,6 +858,15 @@ test('of a sent house the register is asked when the box is opened, and nothing 
   expect(asked).toBe(2);
 });
 
+test('a home in a row house opens its building, also when the address points at the far end of it', async ({ page }) => {
+  await open(page);
+  const home = at({ ipikkaadress: 'Männi tee 7-3, Näidisküla, Näidisvald, Harju maakond', aadresstekst: 'Männi tee 7-3', tunnus: '199900001-3033345', ads_oid: 'ER99900003', viitepunkt_x: '500228' });
+  await page.route(/gazetteer\?address=M/, (r) => r.fulfill({ json: { addresses: [home] }, headers: { 'access-control-allow-origin': '*' } }));
+  await type(page, 'Männi tee 7-3');
+  await page.getByRole('option').click();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7-3');
+});
+
 test('a house that the 3D map lacks is drawn from its outline and says so, and one that is only near is not told of as the one asked for', async ({ page }) => {
   await open(page);
   const outline = { ruumikuju: [{ geometry: { type: 'Polygon', coordinates: [[[500244, 6500246], [500256, 6500246], [500256, 6500254], [500244, 6500254], [500244, 6500246]]] } }] };

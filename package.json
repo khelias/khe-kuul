@@ -19,7 +19,7 @@
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource/libre-caslon-text": "^6.0.0",
-    "@khelias/geo": "0.1.0",
+    "@khelias/geo": "0.1.1",
     "three": "0.187.0"
   },
   "devDependencies": {

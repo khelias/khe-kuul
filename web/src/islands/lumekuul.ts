@@ -23,7 +23,7 @@ import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias
 import { extractFacts, fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
 import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
 import { buildLod1Fallback } from '@khelias/geo/state/lod1';
-import { EDGE_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding } from '@khelias/geo/state/select';
+import { EDGE_MARGIN_M, HOME_MARGIN_M, fetchTileBuildings, matchBuilding, pickBuilding, wholeCode } from '@khelias/geo/state/select';
 import type { AddressPick, TileBuilding } from '@khelias/geo/state/types';
 
 function need<T extends Element>(selector: string): T {
@@ -582,9 +582,11 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, words: sent, way, typed = way === 'typed', rivals: same, again, short }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
   const [first] = picks;
   if (!first) return t.noAddress;
-  const recordOf = (code: string, ms?: number) => fetchBuildingData(code, fetch, signal, ms);
+  // the register has a home's record under its building; a link is asked for as it always was
+  const inRegister = (code: string) => (way || typed ? wholeCode(code) : code);
+  const recordOf = (code: string, ms?: number) => fetchBuildingData(inRegister(code), fetch, signal, ms);
   const asked = Promise.all([
-    fetchTileBuildings(first, fetch, signal, undefined, SHAPES_MS), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
+    fetchTileBuildings(first, fetch, signal, first.ehrCode.includes('-') ? HOME_MARGIN_M : undefined, SHAPES_MS), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
   ]);
   const on = await stage;
   if (!on) return t.noWebgl;
@@ -605,7 +607,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     lookedUp ??= await recordOf(first.ehrCode);
     // a link has a number only for a house that the register knew: silence is no reason to show its neighbour instead
     if (!lookedUp && !way && !typed) return t.busy;
-    main = fromRegister(first, lookedUp);
+    main = fromRegister({ ...first, ehrCode: wholeCode(first.ehrCode) }, lookedUp);
     outlined = !!main;
   }
   // the nearest building is not the one whose number is known
@@ -624,7 +626,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   // the link keeps for good what is drawn now, so a register that did not answer is asked once more
   const [wide, record, map] = await Promise.all([
     reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach) : tiles,
-    told || !number ? null : (number === first.ehrCode && lookedUp) || recordOf(number, REGISTER_MS),
+    told || !number ? null : (inRegister(number) === inRegister(first.ehrCode) && lookedUp) || recordOf(number, REGISTER_MS),
     real ? fetchMap(main, reach, signal, TREES_MS) : null,
   ]);
   if (signal.aborted) {
@@ -1218,7 +1220,7 @@ function tellHouse(): void {
   write(!record && !!number);
   if (record || !number || house.asking) return;
   house.asking = true;
-  void fetchBuildingData(number).then((answer) => {
+  void fetchBuildingData(wholeCode(number)).then((answer) => {
     Object.assign(house, { record: answer, asking: false });
     if (known === house) write(false, !answer);
   });
