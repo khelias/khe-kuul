@@ -512,5 +512,37 @@
     "address": "Koidula muuseum"
    }
   }
+ },
+ {
+  "version": "c4cc858",
+  "name": "made by hand",
+  "link": "#wU2H2wjp-1dHVdaIGaWNriBwq4jk6WfoBx0iEmniONUQA3UomSelGWlQxeSQRgs9nqKsL",
+  "opens": {
+   "code": "",
+   "x": 543503,
+   "y": 6542345,
+   "color": "#a8483a",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": null,
+     "panes": null,
+     "door": null,
+     "paint": null,
+     "frame": 0
+    }
+   },
+   "hand": "mamma",
+   "words": {
+    "address": "Rebastemäe tee 1",
+    "sign": "Mamma tehas"
+   }
+  }
  }
 ]

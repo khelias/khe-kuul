@@ -10,6 +10,9 @@ export function faultsOf(house: Blueprint): string[] {
   const { v, middle: [mx, mz], radius, turn, blocks, bits, panes, mouth } = house;
   const faults: string[] = [];
   if ((v as number) !== 1) faults.push('a form that the page does not know');
+  // a file from another repo has not been through the type check
+  const number: unknown = house.ehr;
+  if (number !== undefined && !(typeof number === 'string' && /^\d{9}$/.test(number))) faults.push('a number that the register does not have');
   if (blocks.length === 0) return [...faults, 'no blocks'];
   const main = shapeOf(house, 0, 0);
   const spots = [...bits.map((b) => b.at), ...panes.map((q) => [q.x, q.y, q.z] as const), mouth].map(([x, y, z]) => [x - mx, y, z - mz] as const);

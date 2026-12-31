@@ -475,6 +475,9 @@ test('a building made by hand opens without the state, cannot be put right, and 
   await button(page, 'Mis siin on päris?').click();
   await expect(page.getByText('Selle hoone tegime käsitsi foto järgi.')).toBeVisible();
   await expect(page.getByText('Uks, aknad ja värvid on meie pakutud või käsitsi valitud.')).toBeHidden();
+  // the register is down, and what the map would say is not said of our shape
+  await expect(page.getByText('Ehitisregister praegu ei vasta.')).toBeVisible();
+  await expect(page.getByText('Puud kõrguskaardil')).toBeHidden();
   await page.keyboard.press('Escape');
   // the name stays in the address bar, also over a reload
   await page.reload();
@@ -505,6 +508,10 @@ test('a building made by hand that does not come is asked for again, gives way t
   await page.goto(`/${byHand('mamma')}`);
   await expect(globe(page)).toHaveAttribute('data-shown', 'Mamma tehas');
   await reveal(page);
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ json: record, headers: { 'access-control-allow-origin': '*' } }));
+  await button(page, 'Mis siin on päris?').click();
+  await expect(page.locator('[data-fact="year"]')).toHaveText('1938');
+  await page.keyboard.press('Escape');
   await button(page, 'Jaga').click();
   await page.keyboard.press('Escape');
   // the plate leads to another address, and an ordinary house can be put right again

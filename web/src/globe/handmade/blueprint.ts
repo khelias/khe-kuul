@@ -14,6 +14,8 @@ export interface Bit { of: string; at: Triple; size: Triple; tip?: number; round
 export interface Blueprint {
   /** the form that it is written in: a page shows only a form that it knows */
   v: 1;
+  /** the building's number in the state's register, whose facts of it are told */
+  ehr?: string;
   /** seeds what is invented around it: the trees */
   seed: string;
   middle: readonly [number, number];

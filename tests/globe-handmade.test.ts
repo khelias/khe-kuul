@@ -25,6 +25,7 @@ describe('a building made by hand', () => {
     expect(faultsOf({ ...blueprint, radius: 30, bits: [], panes: [], mouth: [-21, 5, 10] })).toEqual(['a part that is too near the glass']);
     expect(faultsOf({ ...blueprint, radius: 400 })).toEqual(['a larger glass than an ordinary house of this size has']);
     expect(faultsOf({ ...blueprint, turn: NaN })).toEqual(['something that is not a number']);
+    for (const ehr of ['12', 120560840 as unknown as string]) expect(faultsOf({ ...blueprint, ehr })).toEqual(['a number that the register does not have']);
     expect(faultsOf({ ...blueprint, blocks: [] })).toEqual(['no blocks']);
     expect(shapeOf(blueprint, 500250, 6500250).walls.length).toBe(blueprint.blocks.length * 72);
   });

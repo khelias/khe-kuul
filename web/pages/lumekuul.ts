@@ -284,11 +284,15 @@ ${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('
 <div data-any>${told(t.aboutAny)}</div>
 <div data-by-hand hidden>${told(t.aboutByHand)}</div>
 <div data-house hidden>
+<div data-from-map>
 <canvas class="bare" width="1040" height="560" aria-hidden="true" data-bare></canvas>
 <p class="hint" data-shape></p>
+</div>
 ${facts(t.register, ['year', 'floors', 'walls', 'roof', 'base'])}
 <p class="hint" role="status" data-register></p>
+<div data-from-map>
 ${facts(t.map, ['size', 'height', 'trees'])}
+</div>
 </div>
 <div data-usual>
 ${t.aboutParts.map(told).join('\n')}

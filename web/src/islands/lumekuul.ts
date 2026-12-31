@@ -656,8 +656,8 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 }
 
 /** What the page knows of the building that has just come into the globe. */
-function settleIn({ kept, known: told, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
-  Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known | null; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
+function settleIn({ kept, known: told, byUs = false, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
+  Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known; byUs?: boolean; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
   // another house that is only looked for leaves this one its name
   plate?.abort();
   plate = names;
@@ -666,7 +666,7 @@ function settleIn({ kept, known: told, from, way, again, short, typed = false, n
   rivals = others;
   other.hidden = rivals.length < 2;
   shown = kept;
-  handmade = !told;
+  handmade = byUs;
   offered = before;
   placed = put;
   inRow = row;
@@ -798,7 +798,7 @@ async function buildByHand(wish: Wish, hand: string, signal: AbortSignal, from: 
   const address = words?.address ?? t.nameless;
   await on.show({ main, all: [main], label: words?.sign ?? address, facts: facts ?? NO_FACTS, color, changes, hand: made, gift: from !== 'mine', ...(yard && { yard }) }, signal);
   if (signal.aborted) return '';
-  settleIn({ kept: { code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words }, known: null, from, again, short, inRow: row });
+  settleIn({ kept: { code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, hand, words }, known: { main, number: made.ehr ?? '', outlined: false, trees: null, record: null, asking: false }, byUs: true, from, again, short, inRow: row });
   addressed = address;
   namePlate();
   naming = Promise.resolve();
@@ -1421,10 +1421,12 @@ let drawn: { main: TileBuilding; quarter: number } | null = null;
 function tellHouse(): void {
   const house = state === 'sent' || state === 'busy' ? null : known;
   const hand = handmade && state !== 'sent' && state !== 'busy';
-  need<HTMLElement>('[data-any]').hidden = !!house || hand;
+  need<HTMLElement>('[data-any]').hidden = !!house;
   need<HTMLElement>('[data-by-hand]').hidden = !hand;
   need<HTMLElement>('[data-usual]').hidden = hand;
-  need<HTMLElement>('[data-house]').hidden = !house;
+  // our own shape of it is not the state's
+  all('[data-from-map]').forEach((el) => { el.hidden = hand; });
+  need<HTMLElement>('[data-house]').hidden = !house || (hand && !house.number);
   if (!house || !about.open) return;
   const { main, number, outlined, trees, record } = house;
   const write = (waits: boolean, down = false) => {
@@ -1447,7 +1449,7 @@ function tellHouse(): void {
   need<HTMLElement>('[data-shape]').textContent = outlined ? t.outline : t.bare;
   // the side with the door, also where that was moved by hand
   const quarter = turnOf(main, shown?.changes.door ?? null, shown?.front);
-  if (drawn?.main !== main || drawn.quarter !== quarter) {
+  if (!hand && (drawn?.main !== main || drawn.quarter !== quarter)) {
     const now = (drawn = { main, quarter });
     const ctx = drawing.getContext('2d');
     ctx?.clearRect(0, 0, drawing.width, drawing.height);

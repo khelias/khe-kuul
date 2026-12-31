@@ -17,7 +17,8 @@ may be sold. Links open the same house for ever.
 1. **A building made by hand is a list of numbers:** blocks, boxes, windows, the
    angle it stands at and the size of its glass
    (`web/src/globe/handmade/blueprint.ts`). The globe draws it with its own snow,
-   night and lit windows, so it changes with them.
+   night and lit windows, so it changes with them. It may have the building's
+   number, by which the page tells what the state's register says of the real one.
 2. **It is kept in our database,** table `houses`, under a name. A new one needs
    no change of code and no release. Only `scripts/house.mjs` writes, with the
    operator's login; the Worker reads.

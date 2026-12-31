@@ -64,6 +64,7 @@ const flagpoles = row(3, (i) => box(WHITE, [-57.5 - 0.4 * i, 6.5, -28 + 3.4 * i]
 export const name = 'mamma';
 export const blueprint: Blueprint = {
   v: 1,
+  ehr: '120560840',
   seed: '5767202',
   middle: [-21, 10],
   turn: -149,
