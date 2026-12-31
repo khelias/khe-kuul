@@ -23,6 +23,10 @@ function read(text: string): Uint8Array<ArrayBuffer> | null {
 /** Whether the part of a link after its # is a short one, also one that was cut on its way. */
 export const isShort = (text: string): boolean => text.startsWith(KIND);
 
+/** A whole short link and nothing that a chat or a sentence has put after it. The key's length is known and what it locks tells a wrong one, so
+ * unlike a long link it may be cut anywhere. One that is not whole stays as it is. Only the page cuts: scripts/delete.mjs refuses two links at once. */
+export const cutOff = (text: string): string => new RegExp(`^${KIND}[0-9A-Za-z]{${String(WIDE)}}(?![0-9A-Za-z])`).exec(text)?.[0] ?? text;
+
 /** The record's name and the key that locks it, both from the key in the link; null when that is not a whole one. */
 async function openers(short: string): Promise<{ id: string; lock: CryptoKey } | null> {
   const key = new RegExp(`^${KIND}([0-9A-Za-z]{${String(WIDE)}})$`).exec(short)?.[1];

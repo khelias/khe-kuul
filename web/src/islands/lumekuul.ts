@@ -15,7 +15,7 @@ import { ownColours } from '../globe/own.ts';
 import { newYear } from '../globe/newyear.ts';
 import { glassRadius, turnOf } from '../globe/place.ts';
 import { forget, globes, remember } from '../globe/shelf.ts';
-import { isShort, lengthen, shorten } from '../globe/short.ts';
+import { cutOff, isShort, lengthen, shorten } from '../globe/short.ts';
 import { fetchMap, readTrees } from '../globe/trees.ts';
 import { clean, LONGEST, type Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
@@ -856,7 +856,7 @@ async function buildByHand(wish: Wish, hand: string, signal: AbortSignal, from: 
 
 /** Opens the globe that a link describes; false when it describes none. */
 function open(): boolean {
-  const short = bare(location.hash);
+  const short = cutOff(bare(location.hash));
   const kept = isShort(short) ? null : fromLink(location.hash, paints);
   if (!kept && !isShort(short)) return false;
   for (const d of [search, about, sheet, signing, keeping]) d.close();

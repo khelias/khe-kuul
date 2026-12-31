@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bare } from '../web/src/globe/link.ts';
-import { idOf, isShort, lengthen, lock, shorten, unlock } from '../web/src/globe/short.ts';
+import { cutOff, idOf, isShort, lengthen, lock, shorten, unlock } from '../web/src/globe/short.ts';
 import { handle } from '../worker/src/kuul.ts';
 import { MOST_BYTES } from '../worker/src/locked.ts';
 import { kuulDb } from './kuul-db.ts';
@@ -58,7 +58,14 @@ describe('a short link', () => {
 
   it('opens with what an app has put before or after it', async () => {
     const { short, id } = await lock(LINK);
-    for (const sent of [`#${short}`, `%23${short}`, `#${short}?fbclid=IwAR0_x-y`, `#${short}.`]) expect(await idOf(bare(sent)), sent).toBe(id);
+    for (const sent of [`#${short}`, `%23${short}`, `#${short}?fbclid=IwAR0_x-y`, `#${short}.`, `#${short}%20Vaata%20seda`, `#${short} Vaata`, `#${short}%0AVaata`,
+      `#${short}/?fbclid=a`, `#${short}%3Ffbclid%3Da`, `#${short}?utm-x=1`, `#${short}&quot;`, `#${short}#x`]) {
+      expect(cutOff(bare(sent)), sent).toBe(short);
+    }
+    expect(await idOf(short)).toBe(id);
+    // a letter more is a damaged link, and what deletes a globe takes no two links at once
+    expect(await idOf(cutOff(`${short}a`))).toBeNull();
+    expect(await idOf(bare(`#${short} #${(await lock(LINK)).short}`))).toBeNull();
   });
 });
 

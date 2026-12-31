@@ -896,7 +896,8 @@ test('a globe is sent by a short link, which opens it elsewhere as it was and st
   const context = await browser.newContext();
   const other = await context.newPage();
   withStore.add(other);
-  await open(other, 'ok', `${short}?fbclid=IwAR0_x-y`);
+  // a chat has taken the words after the link for a part of it
+  await open(other, 'ok', `${short}%20Vaata%20seda`);
   await expect(other.getByText('„Aitäh!“')).toBeVisible();
   await expect(other.getByText('Vanaema', { exact: true })).toBeVisible();
   await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
@@ -1451,11 +1452,11 @@ const recordWith = (kaosKood: string, homes: number, floors = '2') => ({ ehitis:
   ehitiseKehand: { kehand: [{ ehitiseOsad: { ehitiseOsa: Array.from({ length: homes }, () => ({ liik: 'K' })) } }] },
 } });
 /** Touches the house here and there until it is so. */
-async function touchUntil(page: Page, until: () => Promise<boolean>): Promise<void> {
+async function touchUntil(page: Page, until: () => Promise<boolean>, [from, wide] = [0.3, 0.5]): Promise<void> {
   const box = await globe(page).boundingBox();
   if (!box) throw new Error('no globe');
   for (let i = 0; i < 200 && !(await until()); i++) {
-    await page.mouse.click(box.x + box.width * (0.3 + 0.5 * ((i * 0.618) % 1)), box.y + box.height * (0.45 + 0.25 * ((i * 0.755) % 1)));
+    await page.mouse.click(box.x + box.width * (from + wide * ((i * 0.618) % 1)), box.y + box.height * (0.45 + 0.25 * ((i * 0.755) % 1)));
   }
   expect(await until()).toBe(true);
 }
@@ -1471,11 +1472,11 @@ test('a row house has a door for each home, a touch says which is one\'s own, an
   await button(page, 'Uksed').click();
   await expect(page.getByText('Puuduta oma kodu ust.')).toBeVisible();
   await expect(button(page, 'Üks kodu rohkem')).toBeDisabled();
-  // another home on the same side: a touch on the gable, which is seen beside it, would bring that to the front
+  // another home on the same side, the one furthest from the gable: a touch there would put a door in it
   await touchUntil(page, async () => {
     const door = (await kept())?.changes.door;
     return door?.z === 4 && Math.abs(door.x) > 2;
-  });
+  }, [0.3, 0.13]);
   expect(await kept()).toMatchObject({ homes: 3, front: 180, changes: { doors: [] } });
   await button(page, 'Aknad').click();
   await button(page, 'Ainult meie kodu').click();
