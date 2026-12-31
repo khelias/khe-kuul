@@ -353,5 +353,52 @@
     "address": "Roheline aas 3"
    }
   }
+ },
+ {
+  "version": "18a0fc3",
+  "name": "plate",
+  "link": "#6WGf1zEDTQhxUB2mhs-7epHAP3EqhjgcUncyyyMgQWlQtWCPFSWuc6HlUbJ9uQC0g1lNFfWOUSvUIXSgNd9E",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472366,
+   "color": "#ecc27a",
+   "facts": null,
+   "changes": {
+    "door": {
+     "x": 3,
+     "y": 0,
+     "z": 4,
+     "nx": 0,
+     "nz": 1
+    },
+    "doors": [
+     {
+      "x": -3,
+      "y": 0,
+      "z": 4,
+      "nx": 0,
+      "nz": 1,
+      "kind": 2,
+      "paint": 3
+     }
+    ],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   },
+   "words": {
+    "address": "Koidula muuseum",
+    "sign": "Vanaema juures"
+   }
+  }
  }
 ]
