@@ -1,7 +1,7 @@
 // A globe as the part of a link after `#`, which a browser keeps to itself: where the house is, its colour and what was
 // put right by hand, packed into a few letters and digits. After a dash comes what goes with it in words, and
 // what was thought of after the packed part had its form: the frames' colour, real trees, the yard, more doors than one,
-// windows of their own kind (words.ts). What comes in a link is anybody's text, so all of it is checked.
+// windows of their own kind, the side in front (words.ts). What comes in a link is anybody's text, so all of it is checked.
 import { NO_FACTS, type HouseFacts } from '@khelias/geo/house/register';
 import { NO_CHANGES, type Changes, type OnWall } from '@khelias/geo/house/shape';
 import { readYard, spellYard, USUAL_YARD, type Yard } from './company.ts';
@@ -23,6 +23,9 @@ export interface Kept {
   trees?: boolean;
   /** who and what is in its yard, where somebody has said */
   yard?: Yard;
+  /** The compass bearing of the side that is in front, whole degrees: the axes of the shape may change with the next survey.
+   * Without it the house stands as it did before links had one. */
+  front?: number;
   words?: Words;
 }
 
@@ -104,7 +107,7 @@ const readPanes = (text: string): Changes['panes'] => readOwn(text, WIDE.pane, [
   .map(([x = 0, z = 0, y = 0, turn = 0, kind = 0]) => ({ ...spotOf(x, z, y, turn), kind }));
 
 /** `colours` keeps its order: a link holds a place in it. */
-export function toLink({ code, x, y, color, facts, changes, trees, yard, words = {} }: Kept, colours: readonly string[]): string {
+export function toLink({ code, x, y, color, facts, changes, trees, yard, front, words = {} }: Kept, colours: readonly string[]): string {
   const { door, doors, gone, added, open, panes, style } = changes;
   const numbered = /^\d{9}$/.test(code);
   const chosen = STYLE.map((k) => style[k]);
@@ -126,7 +129,7 @@ export function toLink({ code, x, y, color, facts, changes, trees, yard, words =
   n *= CHECK;
   const text = toDigits(n);
   const own = yard && spellYard(yard);
-  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes) });
+  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }) });
   return `#${text}${tail && `-${tail}`}`;
 }
 
@@ -172,9 +175,10 @@ export function fromLink(hash: string, colours: readonly string[]): Kept | null 
     changes = { ...NO_CHANGES, door: doors ? (spots[0] ?? null) : null, gone: spots.slice(doors, doors + gone), added: spots.slice(doors + gone), open, style };
   }
   if (color === undefined || n > 0n) return null;
-  const { frame = '', trees, yard: own, doors = '', panes = '', ...words } = fromTail(text, tail);
+  const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', ...words } = fromTail(text, tail);
   const yard = own ? readYard(own) : null;
+  const front = /^\d{1,3}$/.test(faces) && Number(faces) < 360 ? Number(faces) : null;
   // the first colour is what every house had before there was a choice
   changes = { ...changes, doors: readDoors(doors), panes: readPanes(panes), style: { ...changes.style, frame: Number(/^\d{1,2}$/.test(frame) && frame) } };
-  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(Object.keys(words).length > 0 && { words }) };
+  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...(Object.keys(words).length > 0 && { words }) };
 }

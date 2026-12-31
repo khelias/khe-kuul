@@ -97,12 +97,19 @@ describe('a link to a globe', () => {
   it('is read when everything in it is as long as it may be', () => {
     const many = Array.from({ length: MOST }, () => wall);
     const long = toLink({
-      ...kept, code: '199900001', trees: true, yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
+      ...kept, code: '199900001', trees: true, front: 359, yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
       changes: { ...NO_CHANGES, door: wall, gone: many, added: many, open: Array.from({ length: MOST_OPEN }, () => wall), doors: Array.from({ length: MOST_DOORS }, () => ({ ...wall, kind: 1, paint: 1 })), panes: Array.from({ length: MOST_PANES }, () => ({ ...wall, kind: 1 })) },
       words: { address: '🎆'.repeat(80), from: '🎆'.repeat(30), words: '🎆'.repeat(80) },
     }, COLOURS);
     const back = fromLink(long, COLOURS);
-    expect([back?.words?.words, back?.changes.doors.length, back?.changes.panes.length]).toEqual(['🎆'.repeat(80), MOST_DOORS, MOST_PANES]);
+    expect([back?.words?.words, back?.changes.doors.length, back?.changes.panes.length, back?.front]).toEqual(['🎆'.repeat(80), MOST_DOORS, MOST_PANES, 359]);
+  });
+
+  it('keeps the bearing of the side in front, and has none when it says nothing or nonsense of it', () => {
+    for (const [front, back] of [[0, 0], [89.6, 90], [359.7, 0], [-90, 270]] as const) expect(there({ ...kept, front })?.front).toBe(back);
+    expect(there(kept)).not.toHaveProperty('front');
+    const [house = ''] = toLink(kept, COLOURS).slice(1).split('-');
+    for (const text of ['360', 'x', '-1', '1.5']) expect(fromLink(`#${house}-${pack(house, [[12, text]])}`, COLOURS), text).toEqual(there(kept));
   });
 
   it('says so when the register was silent as the house was drawn', () => {

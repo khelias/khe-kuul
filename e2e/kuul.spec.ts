@@ -858,6 +858,15 @@ test('of a sent house the register is asked when the box is opened, and nothing 
   expect(asked).toBe(2);
 });
 
+test('a link that says which side is in front keeps saying so when the house is put right', async ({ page }) => {
+  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270 }, paints));
+  await reveal(page);
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Kollane').click();
+  await expect.poll(async () => (await keptIn(page))?.color).not.toBe('#a8483a');
+  expect((await keptIn(page))?.front).toBe(270);
+});
+
 test('a home in a row house opens its building, also when the address points at the far end of it', async ({ page }) => {
   await open(page);
   const home = at({ ipikkaadress: 'Männi tee 7-3, Näidisküla, Näidisvald, Harju maakond', aadresstekst: 'Männi tee 7-3', tunnus: '199900001-3033345', ads_oid: 'ER99900003', viitepunkt_x: '500228' });

@@ -18,7 +18,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   list or the snapshot. A release that adds something to the link adds links made by it.
 - Numbered fields after a dash carry the address as chosen, a name and a line of words
   (`globe/words.ts`), the frames' colour, real trees, who is in the yard (`globe/company.ts`), more
-  doors and windows of their own kind (10 and 11). 7 to 9 are promised to the neighbourhood. A link
+  doors and windows of their own kind (10 and 11), the compass bearing of the side in front (12, kept
+  but not drawn yet). 7 to 9 are promised to the neighbourhood. A link
   without a field means what it meant before the field: pale frames, invented trees, one snowman,
   one door, equal windows. The words are anybody's text: only ever written as text, and shown as
   the sender's.
