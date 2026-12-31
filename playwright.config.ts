@@ -4,8 +4,9 @@ import { defineConfig, devices } from '@playwright/test';
 // not 8787, which `wrangler dev` uses, so the commit check can run beside it; and each worktree has its own, or two that start
 // at once test the page of only one of them
 const PORT = 8800 + [...basename(import.meta.dirname)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 100, 0);
-// a Mac draws WebGL on its own graphics: drawn in software, a dozen globes at once starve each other past the page's own time limits
-const launchOptions = process.platform === 'darwin' ? { args: ['--use-angle=metal', '--enable-gpu'] } : {};
+// a Mac and a Windows machine draw WebGL on their own graphics: drawn in software, a dozen globes at once starve each other past the page's own time limits
+const angle = { darwin: 'metal', win32: 'd3d11' }[process.platform as string];
+const launchOptions = angle ? { args: [`--use-angle=${angle}`, '--enable-gpu'] } : {};
 const desktop = devices['Desktop Chrome'];
 
 export default defineConfig({

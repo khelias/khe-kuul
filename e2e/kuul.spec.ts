@@ -55,10 +55,22 @@ async function open(page: Page, search: 'ok' | 'down' = 'ok', hash = '', fresh =
 
 const globe = (page: Page) => page.locator('[data-globe]');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** Lets the globe move for so many seconds of its own time, in which a frame is never longer than 0.04 s (`frame` in `globe/scene.ts`):
+ * by the clock a slow machine would still be in the middle of it. */
+const moves = (page: Page, seconds: number) => page.evaluate((s) => new Promise<void>((done) => {
+  let [moved, last] = [0, performance.now()];
+  const frame = (now: number) => {
+    moved += Math.min(0.04, Math.max(0, now - last) / 1000);
+    last = now;
+    if (moved < s) requestAnimationFrame(frame);
+    else done();
+  };
+  requestAnimationFrame(frame);
+}), seconds);
 /** Opens the panel and waits until the house has come near, so that a spot of the page stays on the same spot of it. */
 async function putRight(page: Page): Promise<void> {
   await button(page, 'Muuda').click();
-  await page.waitForTimeout(1000);
+  await moves(page, 1);
 }
 /** What the link holds, asked of the page itself: page.url() may lag a tap behind, and one tap more undoes the last. */
 const keptIn = async (page: Page) => fromLink(await page.evaluate(() => location.hash), paints);
@@ -996,26 +1008,28 @@ test('a sent house stays under the snow, with its sender\'s words, until it is s
     const watch = new MutationObserver(() => {
       if (!document.querySelector('[data-shown]') || document.querySelector('main')?.dataset.state !== 'sent') return;
       watch.disconnect();
+      // a slow phone stands still while it draws the house for the first time, for longer than a shake has to wait
+      requestAnimationFrame(() => {
+        const until = performance.now() + 1700;
+        while (performance.now() < until);
+      });
       setTimeout(() => {
         window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } }));
-        document.documentElement.dataset.moved = '';
+        document.documentElement.dataset.moved = document.querySelector('main')?.dataset.state;
       }, 200);
     });
     watch.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-shown'] });
   });
   await open(page, 'ok', sent);
+  // the hand that opens the link moves the phone, as the page does here itself: that is not yet a shake
+  await expect(page.locator('html')).toHaveAttribute('data-moved', 'sent');
+  // a phone may throw the page away and load it again before anybody has shaken it
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-moved', 'sent');
   await expect(page.getByText('Tere, <b>vanaema</b>!')).toBeVisible();
   await expect(page.getByText('Mari', { exact: true })).toBeVisible();
   await expect(button(page, 'Kirjuta oma aadress')).toBeHidden();
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
-  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
-  // a phone may throw the page away and load it again before anybody has shaken it
-  await page.reload();
-  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
-  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
-  // the hand that opens the link moves the phone, as the page does here itself: that is not yet a shake
-  await expect(page.locator('html')).toHaveAttribute('data-moved');
-  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
   const shake = () => page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } })));
   await page.waitForTimeout(1600);
   await shake();
@@ -1420,7 +1434,7 @@ test('one touch puts the offered door where it really is, and that side comes to
   expect(await keptIn(page)).toMatchObject({ front: 90, changes: { doors: [], door: { x: 6 } } });
   // from now on a touch brings one more
   await expect(page.getByText('Puuduta seina ja sinna tuleb uus uks.')).toBeVisible();
-  await page.waitForTimeout(2500);
+  await moves(page, 2.5);
   for (let i = 0; i < 60 && (await doors())?.doors.length === 0; i++) {
     await page.mouse.click(box.x + box.width * (0.4 + 0.55 * ((i * 0.618) % 1)), box.y + box.height * (0.4 + 0.3 * ((i * 0.755) % 1)));
   }

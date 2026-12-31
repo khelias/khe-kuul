@@ -494,13 +494,22 @@ function hold(): Held {
   let wanted = false;
   let asking = false;
   let timer = 0;
-  /** counts only while somebody can see it */
-  const patience = () => {
+  let frame = 0;
+  const stop = () => {
     clearTimeout(timer);
-    since = Infinity;
-    if (!ready || document.hidden) return;
+    cancelAnimationFrame(frame);
+  };
+  const begins = () => {
     since = performance.now();
     if (!asking) timer = window.setTimeout(() => { arrive(); }, CALM_MS + PATIENCE_MS);
+  };
+  /** counts only while somebody can see it */
+  const patience = () => {
+    stop();
+    since = Infinity;
+    if (!ready || document.hidden) return;
+    // from the frame after the one that draws the house: that one can hold a slow phone for longer than the calm lasts
+    frame = requestAnimationFrame(() => { frame = requestAnimationFrame(begins); });
   };
   document.addEventListener('visibilitychange', patience);
   return {
@@ -526,7 +535,7 @@ function hold(): Held {
       }
     },
     over() {
-      clearTimeout(timer);
+      stop();
       document.removeEventListener('visibilitychange', patience);
     },
   };
