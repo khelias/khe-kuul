@@ -66,7 +66,10 @@ const keptIn = async (page: Page) => fromLink(await page.evaluate(() => location
 async function reveal(page: Page): Promise<void> {
   await button(page, 'Raputa').click();
   await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  await settled(page);
 }
+/** For a moment after a sent house came out, a tap on the buttons is still a shake. */
+const settled = (page: Page) => page.waitForTimeout(900);
 const said = (page: Page) => page.locator('[data-status]');
 
 /** Opens the search and types. */
@@ -1085,6 +1088,43 @@ test('a sent house comes out by itself when nobody shakes it, and at once when i
   release();
   await expect(page.locator('main')).toHaveAttribute('data-state', 'visit', { timeout: 5000 });
   held = Promise.resolve();
+});
+
+test('pressing "Raputa" twice in a row shakes the globe twice, and does not land in the panel', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  const box = await button(page, 'Raputa').boundingBox();
+  if (!box) throw new Error('no button');
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, { delay: 60 });
+  await expect(globe(page)).toHaveAttribute('data-shaken', '2');
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
+});
+
+test('who presses "Raputa" just as the house comes out by itself shakes the globe, and does not land in the panel', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  const box = await button(page, 'Raputa').boundingBox();
+  if (!box) throw new Error('no button');
+  // by the page, at once: from outside the tap would come too late
+  const under = await page.evaluate(([x, y]) => new Promise<string>((done) => {
+    const main = document.querySelector('main');
+    new MutationObserver((_, watch) => {
+      if (main?.dataset.state !== 'visit') return;
+      watch.disconnect();
+      requestAnimationFrame(() => {
+        const hit = document.elementFromPoint(x, y)?.closest('button');
+        hit?.click();
+        done(hit?.textContent ?? '');
+      });
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  }), [box.x + box.width / 2, box.y + box.height / 2] as const);
+  expect(under).toBe('Muuda');
+  await expect(globe(page)).toHaveAttribute('data-shaken', '1');
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
+  // a moment later the button is itself again
+  await page.waitForTimeout(1000);
+  await button(page, 'Muuda').click();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'edit');
 });
 
 test('the whole globe is there with the page itself, before its sharp picture and its scripts', async ({ page, request }) => {

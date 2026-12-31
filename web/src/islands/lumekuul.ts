@@ -446,8 +446,12 @@ function settle(trouble: string): void {
   if (!trouble || shown) coming = null;
   arrive(trouble);
 }
+/** Once a sent house is out of the snow, other buttons stand where "Raputa" was: for so long a tap there is still meant for it. */
+const MEANT_MS = 800;
+let cameOut = -Infinity;
 /** The snow comes down. */
 function arrive(trouble = ''): void {
+  if (held && !trouble) cameOut = performance.now();
   held?.over();
   held = null;
   keep({});
@@ -955,6 +959,11 @@ async function swing(): Promise<void> {
   shaken();
 }
 tapped('[data-shake]', () => { void swing(); });
+need<HTMLElement>('.bottom').addEventListener('click', (e) => {
+  if (state !== 'visit' || performance.now() - cameOut > MEANT_MS) return;
+  e.stopPropagation();
+  void swing();
+}, true);
 
 // ---- a tap on the globe: it is shaken, or the house is put right; a drag turns it ----
 
