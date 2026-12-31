@@ -87,6 +87,8 @@ export interface Stage {
   show(shown: Shown, signal: AbortSignal): Promise<Standing>;
   /** Writes another address on the plate. */
   name(label: string): void;
+  /** Whether a pen on the plate says that it can be written on. */
+  pen(on: boolean): void;
   /** Whirls the snow. strength 0..1; x and y say which way the hand moved, -1..1 */
   shake(strength: number, x: number, y: number): void;
   /** Lifts the globe, shakes it and sets it down, for who has no phone to shake. */
@@ -457,6 +459,7 @@ export function openStage(host: HTMLElement): Stage | null {
   const cloud = { thick: 1, wanted: 1 };
   /** what the plate says once the snow is down */
   let named = '';
+  let penned = true;
   /** seconds since the flurry thinned */
   let evening = 0;
   /** fireworks over the house in place of the northern lights */
@@ -551,7 +554,7 @@ export function openStage(host: HTMLElement): Stage | null {
     // first its windows through the snow, then the house, then who it is
     if (cloud.wanted === 0 && cloud.thick < 0.62) evening += dt;
     if (cloud.wanted === 0 && cloud.thick < 0.42) warm.wanted = 0;
-    if (cloud.wanted === 0 && cloud.thick < 0.35) write(named);
+    if (cloud.wanted === 0 && cloud.thick < 0.35) write(named, penned);
     const shine = Math.min(1, evening / LIGHTS_S);
     // out in a moment, not at a stroke
     glow = Math.max(shine, glow - dt * 3.5);
@@ -641,6 +644,10 @@ export function openStage(host: HTMLElement): Stage | null {
       renderer.shadowMap.needsUpdate = true;
       wake();
       return stands;
+    },
+    pen(on) {
+      penned = on;
+      wake();
     },
     name(label) {
       named = label;
@@ -795,7 +802,7 @@ export function openStage(host: HTMLElement): Stage | null {
       }
       const made = new Promise<Blob | null>((done) => { sheet.toBlob(done, 'image/jpeg', 0.93); });
       const black = lost() || (letter && !ctx);
-      write(named);
+      write(named, penned);
       house?.mark(marked);
       draw(was.size, was.seen, zoom.at, ratio);
       wake();

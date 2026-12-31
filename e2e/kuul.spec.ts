@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { blueprint } from '../houses/mamma.ts';
-import { expect as baseExpect, test, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Page, type Route } from '@playwright/test';
 import { paints } from '../web/content/copy/lumekuul.ts';
 import { bare, fromLink, toLink } from '../web/src/globe/link.ts';
 import { ownColours } from '../web/src/globe/own.ts';
@@ -158,6 +158,8 @@ test('a globe that was made is found again on the same device, and one that was 
 
   await open(page);
   await button(page, 'Sinu lumekuulid').click();
+  // no keyboard over them
+  await expect(button(page, 'Männi tee 7')).toBeFocused();
   await button(page, 'Eemalda nimekirjast: Männi tee 7').click();
   await expect(button(page, 'Männi tee 7')).toHaveCount(0);
   await open(page, 'ok', link);
@@ -233,7 +235,7 @@ test('the house is put right, and a link brings the same house to somebody else'
   await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
   expect(new URL(other.url()).hash).toBe(new URL(link).hash);
   await reveal(other);
-  await expect(button(other, 'Muuda')).toHaveCount(0);
+  await expect(button(other, 'Jaga')).toHaveCount(0);
 });
 
 test('the address in a link is written on its own house, and not on a neighbour that is nearest', async ({ page }) => {
@@ -425,16 +427,23 @@ test('the plate says what its maker writes there, also to who gets the globe, an
   const link = await page.evaluate(() => location.hash);
   await open(page, 'ok', link, true);
   await expect(globe(page)).toHaveAttribute('data-shown', 'Vanaema juures');
-  // putting it right and sending it back leaves the plate as it came
   await reveal(page);
-  await button(page, 'Kohenda maja').click();
+  // what was sent is not written on: a tap on its plate shakes it, as anywhere on the globe
+  const box = await page.locator('[data-globe] canvas').boundingBox();
+  if (!box) throw new Error('no globe');
+  for (let y = 0.45; y < 0.7; y += 0.03) await page.mouse.click(box.x + box.width / 2, box.y + box.height * y);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // putting it right and sending it back leaves the plate as it came
+  await button(page, 'Muuda').click();
+  await button(page, 'Kollane').click();
   await button(page, 'Valmis').click();
   await words().toEqual({ address: 'Männi tee 7', sign: 'Vanaema juures' });
 
   await tapPlate();
   await page.keyboard.press('Backspace');
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
-  await page.getByRole('button', { name: 'Otsi teine aadress' }).click();
+  await page.keyboard.press('Enter');
+  await button(page, 'Teine maja').click();
   await expect(page.getByRole('combobox', { name: 'Aadress' })).toBeFocused();
   await words().toEqual({ address: 'Männi tee 7' });
 });
@@ -443,7 +452,8 @@ test('a long address stays whole under the plate, and a link that comes while it
   const long = 'Tallinna maantee 12 // Pärnu maantee 34-5';
   await open(page, 'ok', toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address: long } }, paints));
   await reveal(page);
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
+  await button(page, 'Kollane').click();
   await button(page, 'Valmis').click();
   await page.locator('[data-open="sign"]').press('Enter');
   await page.keyboard.press('ArrowRight');
@@ -471,7 +481,7 @@ test('a building made by hand opens without the state, cannot be put right, and 
   await expect(globe(page)).toHaveAttribute('data-shown', 'Mamma tehas');
   await reveal(page);
   await expect(page.getByText('See hoone on päriselt olemas.')).toBeVisible();
-  await expect(button(page, 'Kohenda maja')).toBeHidden();
+  await expect(button(page, 'Muuda')).toBeHidden();
   await button(page, 'Mis siin on päris?').click();
   await expect(page.getByText('Selle hoone tegime käsitsi foto järgi.')).toBeVisible();
   await expect(page.getByText('Uks, aknad ja värvid on meie pakutud või käsitsi valitud.')).toBeHidden();
@@ -514,9 +524,8 @@ test('a building made by hand that does not come is asked for again, gives way t
   await page.keyboard.press('Escape');
   await button(page, 'Jaga').click();
   await page.keyboard.press('Escape');
-  // the plate leads to another address, and an ordinary house can be put right again
-  await page.locator('[data-open="sign"]').press('Enter');
-  await button(page, 'Otsi teine aadress').click();
+  // from there to another address, and an ordinary house can be put right again
+  await button(page, 'Teine maja').click();
   await page.getByRole('combobox', { name: 'Aadress' }).fill('Männi tee 7');
   await page.getByRole('option').click();
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
@@ -538,8 +547,87 @@ test('a building made by hand that is not in the store is the ordinary house, an
   await reveal(page);
   expect((await keptIn(page))?.hand).toBe('later');
   // but not once that house is put right: its changes are what is sent from then on
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
+  expect((await keptIn(page))?.hand).toBe('later');
+  await button(page, 'Kollane').click();
   await expect.poll(async () => (await keptIn(page))?.hand).toBeUndefined();
+});
+
+test('a sent globe is not lost by looking at how it is put right, and "Back" brings it again from what came in its place', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  await reveal(page);
+  const mari = page.getByText('Mari', { exact: true });
+  await button(page, 'Muuda').click();
+  await expect(mari).toBeHidden();
+  // nor by a tap on what it has already
+  await button(page, 'Punane').click();
+  await button(page, 'Uksed').click();
+  await button(page, 'Valmis').click();
+  await expect(mari).toBeVisible();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  expect(await hashOf(page)).toBe(LETTER);
+
+  await button(page, 'Muuda').click();
+  await button(page, 'Seinad').click();
+  await button(page, 'Kollane').click();
+  await button(page, 'Valmis').click();
+  await expect(mari).toBeHidden();
+  await button(page, 'Saada vastu').click();
+  await expect(page.getByRole('heading', { name: 'Saada vastu' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(mari).toBeVisible();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  expect(await hashOf(page)).toBe(LETTER);
+
+  await button(page, 'Pane oma maja lumekuuli').click();
+  await page.getByRole('combobox', { name: 'Aadress' }).fill('Männi tee 7');
+  await page.getByRole('option').click();
+  await expect(button(page, 'Jaga')).toBeVisible();
+  await expect(mari).toBeHidden();
+  // one that does not come just now can be gone back to later
+  const own = await hashOf(page);
+  const down = (r: Route) => r.abort();
+  await page.route('**/api/eelvaade/**', down);
+  await page.goBack();
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await hashOf(page)).toBe(own);
+  await page.unroute('**/api/eelvaade/**', down);
+  await page.goBack();
+  await expect(mari).toBeVisible();
+  expect(await hashOf(page)).toBe(LETTER);
+});
+
+test('"Back" brings a sent globe also when its link is the same as that of what was made of it', async ({ page }) => {
+  await open(page, 'down', byHand('mamma'));
+  await reveal(page);
+  await button(page, 'Jaga').click();
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Teine maja')).toBeVisible();
+  expect(await hashOf(page)).toBe(byHand('mamma'));
+  await page.goBack();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  await page.goForward();
+  await expect(button(page, 'Teine maja')).toBeVisible();
+});
+
+test('a touch on the door of a sent house says that it is right, and that is still known when the panel is opened again', async ({ page }) => {
+  await open(page, 'ok', LINK);
+  await reveal(page);
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  const first = page.getByText('Puuduta seina seal, kus uks päriselt on.');
+  await expect(first).toBeVisible();
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  for (let i = 0; i < 12 && (await first.isVisible()); i++) await page.mouse.click(box.x + box.width * (0.42 + 0.01 * i), box.y + box.height * 0.62);
+  const known = page.getByText('Puuduta seina ja sinna tuleb uus uks.');
+  await expect(known).toBeVisible();
+  await button(page, 'Valmis').click();
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  await expect(known).toBeVisible();
 });
 
 test('what is written after the link was copied takes back that it is', async ({ page }) => {
@@ -615,7 +703,7 @@ test('a globe is sent by a short link, which opens it elsewhere as it was and st
   await open(page, 'ok', DOORS);
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
   await reveal(page);
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
   await button(page, 'Kollane').click();
   await button(page, 'Valmis').click();
   await button(page, 'Saada vastu').click();
@@ -650,9 +738,11 @@ test('a globe is sent by a short link, which opens it elsewhere as it was and st
   await other.evaluate(() => { location.hash = '#1-katki'; });
   await expect(said(other)).toHaveText(/poolik/);
   expect(await hashOf(other)).toBe(short);
-  await button(other, 'Kohenda maja').click();
+  await button(other, 'Muuda').click();
+  expect(await hashOf(other)).toBe(short);
+  await button(other, 'Punane').click();
   const back = await keptIn(other);
-  expect(back).toMatchObject({ color: '#ecc27a', changes: { doors: [{ kind: 2, paint: 2 }] } });
+  expect(back).toMatchObject({ color: '#a8483a', changes: { doors: [{ kind: 2, paint: 2 }] } });
   await context.close();
 });
 
@@ -684,6 +774,7 @@ test('a short link waits for what it opens with a card that says no more than it
   await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
   await expect(page.locator('[data-words]')).toHaveText('');
   await button(page, 'Raputa').click();
+  await expect(said(page)).toHaveText('Maja on veel teel.');
   release();
   await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
   await expect(page.locator('main')).toHaveAttribute('data-state', 'visit', { timeout: 6000 });
@@ -773,7 +864,7 @@ test('a sent house stays under the snow, with its sender\'s words, until it is s
   // opened again it is there at once
   await page.reload();
   await expect(page.locator('main')).toHaveAttribute('data-state', 'visit');
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
   await button(page, 'Kollane').click();
   await button(page, 'Valmis').click();
   await expect(page.getByText('Mari', { exact: true })).toBeHidden();
@@ -892,6 +983,8 @@ test('an address with several buildings shows its largest home, and the others b
   // the wrong one is not kept, and the right one is asked about like the first
   expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('kuulid') ?? '[]') as { house: string }[]).length)).toBe(1);
   await expect(page.getByText('Mis värvi on maja?')).toBeVisible();
+  // there is no room for both under the plate
+  await expect(button(page, 'Vale maja?')).toBeHidden();
   // who puts it right has the right one
   await putRight(page);
   await button(page, 'Punane').click();
@@ -948,7 +1041,7 @@ test('a house that is not found leaves the one before it, with the buttons it ha
   await button(page, 'Pane oma maja lumekuuli').click();
   await button(page, 'Kihnu muuseum').click();
   await expect(said(page)).toHaveText(/ei ole andmeid/);
-  await expect(button(page, 'Muuda')).toHaveCount(0);
+  await expect(button(page, 'Jaga')).toHaveCount(0);
   await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
   // a link that does not open leaves the address of the house that is there
   for (const bad of [NOWHERE, '#katki']) {
@@ -1077,7 +1170,7 @@ test('of a sent house the register is asked when the box is opened, and nothing 
 test('a link that says which side is in front, how many homes there are and what is lit keeps saying so when the house is put right', async ({ page }) => {
   await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270, homes: 3, lit: 'home' }, paints));
   await reveal(page);
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
   await button(page, 'Kollane').click();
   await expect.poll(async () => (await keptIn(page))?.color).not.toBe('#a8483a');
   expect(await keptIn(page)).toMatchObject({ front: 270, homes: 3, lit: 'home' });
@@ -1225,7 +1318,7 @@ test('of a sent row house the number of homes is put right, and a door that the 
     toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: { ...NO_CHANGES, door: own, doors }, front, homes: 3 }, paints);
   const fewer = async () => {
     await reveal(page);
-    await button(page, 'Kohenda maja').click();
+    await button(page, 'Muuda').click();
     await button(page, 'Uksed').click();
     await button(page, 'Üks kodu vähem').click();
   };
@@ -1317,7 +1410,7 @@ test('a sent house whose door has no room any more is sent on with the side in f
   // the bearing says the gable, and no door is known
   await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 90 }, paints));
   await reveal(page);
-  await button(page, 'Kohenda maja').click();
+  await button(page, 'Muuda').click();
   await button(page, 'Tellis').click();
   await expect.poll(async () => (await keptIn(page))?.changes.style.wall).not.toBeNull();
   const kept = await keptIn(page);

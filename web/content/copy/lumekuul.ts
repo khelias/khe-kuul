@@ -14,10 +14,9 @@ export const lumekuul = {
   write: 'Kirjuta oma aadress',
   random: 'Näita suvalist maja',
   own: 'Pane oma maja lumekuuli',
-  /** what the plate says, in the maker's own words, and from there the way to another address */
+  /** what the plate says, in the maker's own words */
   sign: 'Mis sildile kirjutada?',
   resign: 'Muuda silti',
-  elsewhere: 'Otsi teine aadress',
   field: 'Aadress',
   hint: 'Näiteks Männi tee 7',
   suggestions: 'Leitud aadressid',
@@ -28,6 +27,8 @@ export const lumekuul = {
   anywhere: 'Suvaline maja Eestis',
   close: 'Sulge',
   edit: 'Muuda',
+  /** from one's own globe to a new address, to those made before and to the examples */
+  another: 'Teine maja',
   shake: 'Raputa',
   /** who got a house, above it when the sender wrote nothing, then what to do with it, and what it was */
   got: 'Sulle saadeti lumekuul',
@@ -39,7 +40,6 @@ export const lumekuul = {
   real: 'See maja on päriselt olemas.',
   /** of one that was made by hand, which is no home */
   realByHand: 'See hoone on päriselt olemas.',
-  fix: 'Kohenda maja',
   other: 'Vale maja?',
   share: 'Jaga',
   back: 'Saada vastu',
@@ -111,6 +111,8 @@ export const lumekuul = {
   greetings: { before: 'Head vana aasta lõppu!', after: 'Head uut aastat!' },
   loading: 'Otsin maja…',
   slow: 'Võrk on aeglane, maja on veel teel.',
+  /** to who shakes a sent globe before its house is there */
+  coming: 'Maja on veel teel.',
   badLink: 'See link on poolik. Küsi saatjalt uus.',
   noAddress: 'Sellist aadressi ei leitud.',
   searchDown: 'Aadressiotsing praegu ei tööta. Proovi natukese aja pärast uuesti.',

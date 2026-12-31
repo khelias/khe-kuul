@@ -146,7 +146,7 @@ ${yard}
 <button type="button" class="wide" data-open="search">${icon('pen')}${esc(t.write)}</button>
 <div class="two">
 <button type="button" class="quiet" data-random>${icon('dice')}${esc(t.random)}</button>
-<button type="button" class="quiet" data-open="search" data-has-mine hidden>${icon('globe')}${esc(t.mine)}</button>
+<button type="button" class="quiet" data-open="mine" data-has-mine hidden>${icon('globe')}${esc(t.mine)}</button>
 </div>
 </div>
 <div class="start" data-for="sent" hidden>
@@ -156,15 +156,18 @@ ${yard}
 <button type="button" class="wide" data-open="search">${icon('pen')}${esc(t.own)}</button>
 <div class="two three">
 <button type="button" class="quiet" data-shake>${icon('globe')}${esc(t.shake)}</button>
-<button type="button" class="quiet" data-adopt>${icon('brush')}${esc(t.fix)}</button>
+<button type="button" class="quiet" data-adopt>${icon('brush')}${esc(t.edit)}</button>
 <button type="button" class="quiet" data-pass hidden>${icon('share')}${esc(t.share)}</button>
 <button type="button" class="quiet" data-keep>${icon('picture')}${esc(t.keep)}</button>
 </div>
 </div>
-<div class="bar" data-for="shown" hidden>
-<button type="button" data-edit><span class="disc">${icon('brush')}</span>${esc(t.edit)}</button>
-<button type="button" class="main" data-shake><span class="disc">${icon('globe')}</span>${esc(t.shake)}</button>
-<button type="button" data-share><span class="disc">${icon('share')}</span><span data-share-name>${esc(t.share)}</span></button>
+<div class="start" data-for="shown" hidden>
+<button type="button" class="wide" data-share>${icon('share')}<span data-share-name>${esc(t.share)}</span></button>
+<div class="two three">
+<button type="button" class="quiet" data-shake>${icon('globe')}${esc(t.shake)}</button>
+<button type="button" class="quiet" data-edit>${icon('brush')}${esc(t.edit)}</button>
+<button type="button" class="quiet" data-open="search">${icon('house')}${esc(t.another)}</button>
+</div>
 </div>
 </div>
 <section class="panel" data-for="edit" aria-label="${esc(t.edit)}" hidden>
@@ -250,14 +253,11 @@ ${places.map((p, i) => `<button type="button" data-place="${String(i)}">${icon('
 <form data-sign-form>
 <label for="sildil" id="silt">${esc(t.sign)}</label>
 <input type="text" id="sildil" maxlength="${String(LONGEST.sign)}" autocomplete="off" enterkeyhint="done" data-sign>
-<div class="two">
-<button type="button" class="quiet" data-elsewhere>${icon('lens')}${esc(t.elsewhere)}</button>
 <button type="submit" class="wide">${esc(t.done)}</button>
-</div>
 </form>
 </dialog>
 <dialog class="about" data-dialog="share" aria-labelledby="jaga">
-<div class="head"><h2 id="jaga" tabindex="-1" autofocus>${esc(t.share)}</h2><button type="button" class="cross" data-close aria-label="${esc(t.close)}">${icon('cross')}</button></div>
+<div class="head"><h2 id="jaga" tabindex="-1" autofocus data-share-name>${esc(t.share)}</h2><button type="button" class="cross" data-close aria-label="${esc(t.close)}">${icon('cross')}</button></div>
 <div class="with">
 <label>${esc(t.from)}<input type="text" maxlength="${String(LONGEST.from)}" autocomplete="off" enterkeyhint="done" placeholder="${esc(t.fromHint)}" data-by></label>
 <label>${esc(t.words)}<input type="text" maxlength="${String(LONGEST.words)}" autocomplete="off" enterkeyhint="done" placeholder="${esc(t.wordsHint)}" data-note></label>

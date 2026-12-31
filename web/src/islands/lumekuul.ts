@@ -73,7 +73,8 @@ const ask = need<HTMLElement>('[data-ask]');
 const other = need<HTMLButtonElement>('[data-other]');
 const by = need<HTMLInputElement>('[data-by]');
 const note = need<HTMLInputElement>('[data-note]');
-const shareName = need<HTMLElement>('[data-share-name]');
+/** the button and the sheet that it opens */
+const shareNames = all('[data-share-name]');
 const sendName = need<HTMLElement>('[data-send-name]');
 /** The wish of this very moment: a page may stay open over midnight. */
 function greeting(): string {
@@ -100,22 +101,23 @@ function showLetter(): void {
     cardWords.classList.toggle('long', cardWords.textContent.length > 40);
     cardFrom.textContent = theirs.from ?? '';
   }
-  card.hidden = !theirs;
+  card.hidden = !theirs || state === 'edit';
 }
 function turnTo(next: State): void {
   state = page.dataset.state = next;
   // what was made by hand cannot be put right, only sent on
   need<HTMLElement>('[data-adopt]').hidden = handmade;
-  // its place stays, so that the one to shake with is in the middle
-  need<HTMLElement>('[data-edit]').style.visibility = handmade ? 'hidden' : '';
+  need<HTMLElement>('[data-edit]').hidden = handmade;
   need<HTMLElement>('[data-pass]').hidden = !handmade;
   all('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== next; });
   showLetter();
-  shareName.textContent = whose === 'mended' ? t.back : t.share;
+  shareNames.forEach((el) => { el.textContent = whose === 'mended' ? t.back : t.share; });
   // what algus.js set until now
   delete document.documentElement.dataset.opens;
   delete document.documentElement.dataset.worded;
   globe?.near(next === 'edit');
+  // what somebody sent is not written on: a tap on its plate shakes it like the rest
+  globe?.pen(next !== 'visit' && next !== 'edit');
   if (next !== 'edit') globe?.mark(null);
   askColours(null);
 }
@@ -202,12 +204,13 @@ stage.catch(() => { tell(t.failed); });
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
 const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, inRow });
 const nameOnShelf = ({ code, x, y, hand }: Kept) => hand ?? (code || `${String(x)} ${String(y)}`);
+/** What the address bar has for a house. What came by a short link is passed on by it for as long as it is what came. */
+const linkOf = (house: Kept) => (whose === 'sent' && cameBy ? `#${cameBy}` : toLink(house, paints));
 function keep(change: Partial<Kept>): void {
   if (!shown) return;
   shown = { ...shown, ...change };
   const link = toLink(shown, paints);
-  // what came by a short link is passed on by it for as long as it is what came
-  history.replaceState(standing(), '', whose === 'sent' && cameBy ? `#${cameBy}` : link);
+  history.replaceState(standing(), '', linkOf(shown));
   // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
   document.querySelector('link[rel="canonical"]')?.remove();
   if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.sign || (shown.words?.address ?? t.nameless), link, placed, offered, inRow });
@@ -276,8 +279,10 @@ function pickDoor(which = firstDoor()): void {
   picked = which;
   showStyle();
 }
-/** Who puts a house right has the right one. */
+/** Who puts a house right has the right one, and a sent one is theirs from the first change on, not when it is only looked at. */
 function accept(): void {
+  if (whose === 'sent') takeOver('mended');
+  dropName();
   made = true;
   rivals = [];
   other.hidden = true;
@@ -292,7 +297,10 @@ function change(changes: Kept['changes'], homes = shown?.homes): void {
   if (globe?.lacking().some((what) => !before.includes(what))) crowded();
   showStyle();
 }
+/** The choice that a sent house has already: a tap on it changes nothing, so the house stays its sender's. */
+const asSent = (b: HTMLElement) => whose === 'sent' && b.getAttribute('aria-pressed') === 'true';
 tapped('[data-colour]', (b) => {
+  if (asSent(b)) return;
   const color = b.dataset.colour ?? '';
   accept();
   globe?.paint(color);
@@ -301,7 +309,7 @@ tapped('[data-colour]', (b) => {
 });
 for (const kind of KINDS) {
   tapped(`[data-${kind}]`, (b) => {
-    if (!shown) return;
+    if (!shown || asSent(b)) return;
     const value = Number(b.dataset[kind]);
     const look = kind === 'door' ? { kind: value } : kind === 'paint' ? { paint: value } : null;
     const beside = picked > 0 && look;
@@ -323,6 +331,7 @@ function light(lit: Kept['lit']): void {
   keep({ lit });
 }
 tapped('[data-lit]', (b) => {
+  if (asSent(b)) return;
   const home = b.dataset.lit === 'home';
   const row = home && !!globe?.fittings()?.row;
   lighting = home && !row;
@@ -352,7 +361,6 @@ function tapWindow(fittings: House['fittings'], spot: Touch | null): void {
 /** Who and what is in the yard. */
 function furnish(yard: Yard, added?: Own | 'men'): boolean {
   if (!shown || !globe) return false;
-  accept();
   const before = globe.lacking();
   globe.yard(yard);
   // neither what was added nor anything that stood there may be left out
@@ -360,6 +368,7 @@ function furnish(yard: Yard, added?: Own | 'men'): boolean {
     globe.yard(shown.yard ?? USUAL_YARD);
     return false;
   }
+  accept();
   keep({ yard });
   showStyle();
   return true;
@@ -371,7 +380,7 @@ tapped('[data-men]', () => {
   const men = globe?.men() ?? 0;
   // after the last one that there is room for it begins again
   if (men < MOST_MEN && furnish({ ...yard, men: men + 1 }, 'men')) return;
-  furnish({ ...yard, men: 0 });
+  if (men > 0 || whose !== 'sent') furnish({ ...yard, men: 0 });
   if (men === 0) crowded();
 });
 tapped('[data-own]', (b) => {
@@ -414,6 +423,8 @@ function begin(sent = false, words: Words | null = null, locked = false): AbortS
 /** Comes to rest, with what went wrong or nothing. */
 function settle(trouble: string): void {
   clearTimeout(late);
+  // "Back" to a globe that does not come now: it stays there to be tried again, and the one that is still here goes over it
+  if (trouble && shown && history.state !== null && location.hash !== linkOf(shown)) history.pushState(standing(), '', linkOf(shown));
   // the address bar may still hold a link that did not open
   keep({});
   if (held && !trouble) {
@@ -496,7 +507,10 @@ function hold(): Held {
     shaken(phone) {
       if (!phone) asking = false;
       if (ready && (!phone || performance.now() - since > CALM_MS)) arrive();
-      else wanted ||= !phone;
+      else if (!phone) {
+        wanted = true;
+        tell(t.coming);
+      }
     },
     over() {
       clearTimeout(timer);
@@ -658,6 +672,8 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 /** What the page knows of the building that has just come into the globe. */
 function settleIn({ kept, known: told, byUs = false, from, way, again, short, typed = false, names = null, rivals: others = [], offered: before, placed: put = false, inRow: row = false }:
   Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known; byUs?: boolean; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
+  // "Back" brings what was sent again, not the page before it
+  if (whose === 'sent' && way) leaveSent();
   // another house that is only looked for leaves this one its name
   plate?.abort();
   plate = names;
@@ -768,7 +784,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   settleIn({
     kept: { code, x, y, color, facts, changes: stands.changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(stands.front !== undefined && { front: stands.front }), ...(stands.homes && { homes: stands.homes }), ...(stands.rowLeft && { rowLeft: stands.rowLeft }), ...(lit && { lit }), ...(hand && { hand }), ...(together && { words: together }) },
     known: { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false },
-    from, way, again, short, typed, names, rivals: same ?? there.map(({ pick }) => pick), offered: lies ? stands.front : before, placed: put ?? wished.door !== null,
+    from, way, again, short, typed, names, rivals: same ?? there.map(({ pick }) => pick), offered: lies ? stands.front : before, // the sender may only have been offered that door, and who lives there knows better
+    placed: put ?? (from !== 'sent' && wished.door !== null),
     inRow: rowBefore ?? (homes !== undefined || (!!chosenHere && isRow(record))),
   });
   showStyle();
@@ -857,6 +874,11 @@ window.addEventListener('hashchange', () => {
   more = MORE;
   if (!open()) refuse();
 });
+window.addEventListener('popstate', () => {
+  // the same link may be a sent globe and the one that somebody made theirs, and then no other event tells of the step
+  const { mine = false } = (history.state ?? {}) as { mine?: boolean };
+  if (shown && location.hash === linkOf(shown) && mine !== (whose !== 'sent')) open();
+});
 /** The link in the address bar is not a whole one of ours. */
 function refuse(): void {
   if (shown) keep({});
@@ -944,27 +966,25 @@ function putRight(): void {
   const flat = !globe?.roomy();
   need<HTMLElement>('[data-tab="yard"]').hidden = flat;
   if ((none && part === 'open') || (flat && part === 'yard')) turnToPart('walls');
-  dropName();
   turnTo('edit');
   pickDoor();
 }
 tapped('[data-edit]', putRight);
-/** A sent house becomes the person's own to put right; its sender's words do not go on with it. */
+/** What was sent stays in the browser's history under what comes in its place. */
+function leaveSent(): void {
+  if (shown) history.pushState(standing(), '', location.href);
+}
+/** A sent house becomes the person's own; its sender's words do not go on with it. */
 function takeOver(as: Whose): void {
   if (!shown) return;
+  leaveSent();
   whose = as;
-  // the sender may only have been offered that door, and who lives there knows better
-  placed = false;
   // the house keeps the name that it came with
   const { address, sign } = shown.words ?? {};
-  dropName();
   keep({ words: { ...(address && { address }), ...(sign && { sign }) } });
   tell('');
 }
-tapped('[data-adopt]', () => {
-  takeOver('mended');
-  putRight();
-});
+tapped('[data-adopt]', putRight);
 /** One that was made by hand is sent on with the person's own words. */
 tapped('[data-pass]', () => {
   made = true;
@@ -982,7 +1002,7 @@ tapped('[data-other]', () => {
 });
 tapped('[data-done]', () => {
   said.textContent = '';
-  turnTo('shown');
+  turnTo(rest());
   pickDoor();
 });
 
@@ -1085,7 +1105,7 @@ host.addEventListener('click', (e) => {
   if (state === 'busy') return;
   const on = globe.part(e.clientX, e.clientY);
   if (on === 'plate' && state === 'shown') openSign();
-  else if (on === 'plate' && state !== 'sent') openSearch();
+  else if (on === 'plate' && state === 'empty') openSearch();
   else if (on) void swing();
 });
 
@@ -1322,16 +1342,17 @@ keepNow.addEventListener('click', () => {
 
 // ---- the sheets ----
 
-function openSearch(): void {
+/** For an address, or for one of the person's own globes: then no keyboard comes over them. */
+function openSearch(own = false): void {
   input.value = '';
   closeList();
   found.textContent = '';
   showMine();
   search.showModal();
-  input.focus();
+  ((own && document.querySelector<HTMLElement>('[data-made] button')) || input).focus();
 }
 tapped('[data-open]', (b) => {
-  if (b.dataset.open === 'search') openSearch();
+  if (b.dataset.open === 'search' || b.dataset.open === 'mine') openSearch(b.dataset.open === 'mine');
   else if (b.dataset.open === 'sign') openSign();
   else {
     about.showModal();
@@ -1389,10 +1410,6 @@ signing.addEventListener('close', keepSign);
 need<HTMLFormElement>('[data-sign-form]').addEventListener('submit', (e) => {
   e.preventDefault();
   signing.close();
-});
-tapped('[data-elsewhere]', () => {
-  signing.close();
-  openSearch();
 });
 
 // ---- what is known of the house ----

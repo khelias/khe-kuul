@@ -76,6 +76,9 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - A sent house stays under the snow until it is shaken, in Facebook's apps only by a tap, since a
   shaken phone opens their own form for faults (`shakenByApp`). Every load happens in that storm,
   and `web/static/algus.js` decides before the first paint whom the page opens for.
+- The yellow button is the next step in every state: an address, the shake, one's own house, "Jaga". What was sent is its
+  sender's until something in it is changed, not when "Muuda" is opened, and stays in the browser's history under what
+  comes in its place, so that "Back" brings it with its letter. A pen is on the plate only where a tap writes on it.
 - From 30 December to 5 January a sent globe has fireworks and a wish, one's own the northern
   lights (`globe/newyear.ts`).
 - A page that was left open loads the newer one when it is seen again (`globe/newer.ts`).
