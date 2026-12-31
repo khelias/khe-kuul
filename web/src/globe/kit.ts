@@ -6,6 +6,9 @@ import { picture } from '@khelias/geo/house/picture';
 import { seeded } from '@khelias/geo/house/random';
 import type { Skin } from './styles.ts';
 
+/** What walls are of: what a link can say, and what only a building made by hand has. */
+export type Finish = Skin | 'limestone';
+
 /** What every house shares for as long as the page is open, and `keep` for what goes with this one. */
 export type Kit = ReturnType<typeof makeKit> & { keep: Keep };
 
@@ -13,7 +16,7 @@ export function makeKit(spot: THREE.Texture) {
   const solid = (color: string, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
   const light = (color: string, opacity: number) =>
     new THREE.MeshBasicMaterial({ color, map: spot, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
-  const finishes = new Map<Skin, THREE.Texture>();
+  const finishes = new Map<Finish, THREE.Texture>();
   const paints = new Map<string, THREE.Material>();
   const paint = (color: string) => {
     const made = paints.get(color) ?? solid(color, 0.6);
@@ -33,7 +36,7 @@ export function makeKit(spot: THREE.Texture) {
       const c = new THREE.Color(color);
       return paint(`#${c.multiplyScalar(c.r + c.g + c.b < 0.12 ? 2.6 : 0.55).getHexString()}`);
     },
-    finish(kind: Skin): THREE.Texture {
+    finish(kind: Finish): THREE.Texture {
       const texture = finishes.get(kind) ?? finishTexture(kind);
       finishes.set(kind, texture);
       return texture;
@@ -70,7 +73,7 @@ export function makeKit(spot: THREE.Texture) {
 }
 
 /** A pale drawing of boards, logs, bricks or plaster, to be multiplied by the wall's colour. */
-function finishTexture(finish: Skin): THREE.CanvasTexture {
+function finishTexture(finish: Finish): THREE.CanvasTexture {
   const random = seeded(finish);
   const t = picture(512, 256, (ctx) => {
     ctx.fillStyle = '#f4f4f4';
@@ -123,6 +126,19 @@ function finishTexture(finish: Skin): THREE.CanvasTexture {
           const v = Math.round(190 + random() * 65);
           ctx.fillStyle = `rgb(${String(v)},${String(v)},${String(v)})`;
           ctx.fillRect(col * w + (row % 2) * (w / 2) + 2, row * h + 2, w - 4, h - 4);
+        }
+      }
+    } else if (finish === 'limestone') {
+      // flat stones of any length in courses, larger than the real ones: those would be one grey in the glass
+      ctx.fillStyle = '#a9a49c';
+      ctx.fillRect(0, 0, 512, 256);
+      for (let y = 0; y < 256; y += 256 / 10) {
+        const from = -random() * 40;
+        for (let x = from; x < 512;) {
+          const [long, v] = [26 + random() * 58, 196 + random() * 59];
+          ctx.fillStyle = `rgb(${String(Math.round(v))},${String(Math.round(v * 0.98))},${String(Math.round(v * (0.9 + random() * 0.1)))})`;
+          ctx.fillRect(x + 1.5, y + 1.5, long - 3, 256 / 10 - 3);
+          x += long;
         }
       }
     } else {

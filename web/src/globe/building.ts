@@ -6,7 +6,7 @@ import {
 import type { Opened } from '@khelias/geo/house/canopy';
 import type { Side } from '@khelias/geo/house/front';
 import { homeAt, homeDoors, rowOf, type Row } from '@khelias/geo/house/row';
-import type { Kit } from './kit.ts';
+import type { Finish, Kit } from './kit.ts';
 import type { Kept } from './link.ts';
 import { flat, many, wallGeometry, type Part } from '@khelias/geo/house/parts';
 import { PANES, paneFor, type Pane } from './panes.ts';
@@ -14,10 +14,10 @@ import { facing, type Door, type PlacedBuilding } from './place.ts';
 import { seeded } from '@khelias/geo/house/random';
 import { NO_FACTS, type HouseFacts } from '@khelias/geo/house/register';
 import { buildDoor, doorWidth } from './door.ts';
-import { DOORS, FRAMES, PAINTS, styleOf, WALLS, type Chosen, type Skin } from './styles.ts';
+import { DOORS, FRAMES, PAINTS, styleOf, WALLS, type Chosen } from './styles.ts';
 
 /** Metres that one picture of a finish covers, across and up. */
-export const REPEAT: Record<Skin, readonly [number, number]> = { wood: [3.2, 1.2], upright: [3.2, 2.4], log: [3.6, 1.35], brick: [2, 1.2], plaster: [4, 4], stone: [3, 3] };
+export const REPEAT: Record<Finish, readonly [number, number]> = { wood: [3.2, 1.2], upright: [3.2, 2.4], log: [3.6, 1.35], brick: [2, 1.2], plaster: [4, 4], stone: [3, 3], limestone: [7, 3.2] };
 
 /** The snow on a roof: every face that is not steep, lifted, with a white rim along the outer edges. */
 function snowOnRoof(roofs: number[], edges: readonly Segment[], depth: number): { snow: number[]; rim: number[]; bend: number[]; steep: number[] } {

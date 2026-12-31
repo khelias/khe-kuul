@@ -2,6 +2,9 @@
 import { inTime } from '../intime.ts';
 import type { Blueprint } from './blueprint.ts';
 
+/** The forms that this page can draw. */
+const FORMS: readonly unknown[] = [1, 2];
+
 /** `none` when there is none of that name, or one of a later form that this page cannot draw; null when the store does not say. */
 export async function fetchHandmade(name: string, signal: AbortSignal, ms: number, fetchFn: typeof fetch = fetch): Promise<Blueprint | 'none' | null> {
   try {
@@ -10,7 +13,7 @@ export async function fetchHandmade(name: string, signal: AbortSignal, ms: numbe
       if (answer.status === 404) return 'none';
       if (!answer.ok) return null;
       const house = await answer.json() as Blueprint;
-      return house.v === 1 ? house : 'none';
+      return FORMS.includes(house.v) ? house : 'none';
     });
   } catch {
     return null;
