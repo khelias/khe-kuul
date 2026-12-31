@@ -1080,6 +1080,24 @@ test.describe('on a phone with a sheet of its own to send by', () => {
     expect(last?.url).toBe(await page.evaluate(() => location.href));
     expect(last?.text).toMatch(/Ava ja vaata, mis lume all on\.$/);
   });
+  test('an iPhone gets the link alone, since its "Copy" leaves out one beside a text @phone', async ({ page }) => {
+    await page.addInitScript(() => {
+      CSS.supports = (what: string) => what === '-webkit-touch-callout';
+      Object.assign(window, { shared: [] });
+      Object.assign(navigator, {
+        canShare: () => true,
+        share: (what: ShareData) => { (window as unknown as { shared: ShareData[] }).shared.push(what); return Promise.resolve(); },
+      });
+    });
+    await open(page);
+    await home(page);
+    await button(page, 'Jaga').click();
+    await button(page, 'Saada link').click();
+    await expect(button(page, 'Saada veel kellelegi')).toBeVisible();
+    const last = await page.evaluate(() => (window as unknown as { shared: ShareData[] }).shared.at(-1));
+    expect(last?.url).toBe(await page.evaluate(() => location.href));
+    expect(last?.text).toBeUndefined();
+  });
 });
 
 test('who got a globe keeps its picture by one button', async ({ page }) => {

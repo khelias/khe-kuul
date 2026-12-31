@@ -924,6 +924,7 @@ host.addEventListener('click', (e) => {
 
 /** Whether there is a sheet of the phone's own to offer it to, as there is none in Messenger. */
 const hasSheet = (what: ShareData) => matchMedia('(pointer: coarse)').matches && typeof navigator.canShare === 'function' && navigator.canShare(what);
+const iphone = CSS.supports('-webkit-touch-callout', 'none');
 /** The globe's own link, and the short one for it once the server keeps it. */
 let ready: { link: string; short: string | null } | null = null;
 /** Has the short link made for what is in the globe now, before it is asked for: an iPhone copies only in the very moment of the tap. */
@@ -985,7 +986,8 @@ tapped('[data-send]', () => {
     // nor is it told again after a reload
     keep({});
   };
-  void offer({ title: t.shareText, url, text: [greeting(), t.sendText].filter(Boolean).join(' ') }).then(async (went) => {
+  // "Copy" in an iPhone's sheet leaves out a link that stands beside a text
+  void offer({ title: t.shareText, url, ...(iphone ? {} : { text: [greeting(), t.sendText].filter(Boolean).join(' ') }) }).then(async (went) => {
     if (went === 'taken') {
       sent();
       sendName.textContent = t.sendMore;
@@ -1017,8 +1019,6 @@ for (const field of [by, note]) {
 
 // ---- the picture for a phone's or a computer's own screen ----
 
-/** An iPhone keeps a picture from its share sheet, where a download would end up among the files; Android's sheet cannot keep one. */
-const keepsFromSheet = CSS.supports('-webkit-touch-callout', 'none');
 let asked = 0;
 let wallpaper: Made | null = null;
 /** The screen's own pixels, a phone's always upright. */
@@ -1056,7 +1056,8 @@ function showFile(where: HTMLElement, { url }: Made): void {
 }
 /** Gives it to the phone or the computer: as `offer` says, or a download; none where neither can be done. */
 async function giveFile({ file, url }: Made): Promise<'taken' | 'closed' | 'late' | 'loaded' | 'none'> {
-  const went = keepsFromSheet ? await offer({ files: [file] }) : 'none';
+  // an iPhone keeps a picture from its share sheet, where a download would end up among the files; Android's sheet cannot keep one
+  const went = iphone ? await offer({ files: [file] }) : 'none';
   if (went === 'closed' || went === 'late') return went;
   if (went === 'none') {
     if (lost) return 'none';
