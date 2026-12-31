@@ -49,7 +49,7 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   `183d616e-2022-4188-8c88-8566e0989631`.
 - What a link may newly hold, a colour too, is read by one live version before the next one writes it: else the
   way back leaves sent links that do not open. `scripts/deploy.sh live <worktree>` takes that earlier commit of main.
-- Never go back past the first version that has `/en/` (`VERSION_WITH_EN`): links made on the English page do not open in
+- Never go back past the first version that has `/en/` (`a754afd1-2c7b-4cf6-afc9-8c0319e8210e`): links made on the English page do not open in
   an older one.
 - `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,
   since each opens a globe. `node scripts/links.mjs <site> <other site>` tells whether two sites serve

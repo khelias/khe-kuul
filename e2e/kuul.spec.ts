@@ -408,8 +408,9 @@ test('the switch takes a sent globe along also before the page\'s own script is 
   const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', { name: 'In English' }).click({ button: 'middle' })]);
   await expect.poll(() => tab.url()).toContain(`/en/${LETTER}`);
   await page.getByRole('link', { name: 'In English' }).click();
-  await expect.poll(async () => (await stands(page)).path).toBe('/en/');
-  expect((await stands(page)).hash).toBe(LETTER);
+  // asked of the browser, since the page itself is between two documents
+  await expect.poll(() => page.url()).toMatch(/\/en\/#/);
+  expect(page.url().endsWith(`/en/${LETTER}`)).toBe(true);
 });
 
 test('the English start page fits a small phone, also with globes made before @phone', async ({ page }) => {
