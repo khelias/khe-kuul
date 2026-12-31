@@ -16,6 +16,8 @@ const DRAWN = {
   globe: '<circle cx="12" cy="10" r="6.2"/><path d="M7.5 15.5l-1.2 4h11.4l-1.2-4"/><path d="M2.3 7.5v5M21.7 7.5v5"/>',
   house: '<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5v10h12v-10"/><path d="M10.5 19.5v-5h3v5"/>',
   cross: '<path d="M6 6l12 12M18 6L6 18"/>',
+  minus: '<path d="M6 12h12"/>',
+  plus: '<path d="M12 6v12M6 12h12"/>',
   tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 } as const;
 const icon = (name: keyof typeof DRAWN) => `<svg viewBox="0 0 24 24" aria-hidden="true">${DRAWN[name]}</svg>`;
@@ -187,6 +189,12 @@ ${PAINTS.map((hex, i) => dot('paint', String(i), hex, kinds.paints[i] ?? '')).jo
 </div>
 <p data-door-hint>${esc(t.doorHint)}</p>
 <div class="doors">
+<div class="count" role="group" aria-labelledby="kodusid" data-homes hidden>
+<span id="kodusid">${esc(t.homes)}</span>
+<button type="button" data-home="-1" aria-label="${esc(t.fewerHomes)}">${icon('minus')}</button>
+<output data-home-count></output>
+<button type="button" data-home="1" aria-label="${esc(t.moreHomes)}">${icon('plus')}</button>
+</div>
 <button type="button" data-less-door hidden>${icon('cross')}${esc(t.removeDoor)}</button>
 </div>
 </div>
@@ -197,7 +205,11 @@ ${choice('panes', WINDOWS, kinds.windows)}
 <div class="colours" role="group" aria-label="${esc(t.frames)}">
 ${frameDots}
 </div>
-<p>${esc(t.windowsHint)}</p>
+<p data-windows-hint>${esc(t.windowsHint)}</p>
+<div class="doors lights" role="group" aria-label="${esc(t.windows)}" data-lights hidden>
+<button type="button" data-lit="all" aria-pressed="true">${esc(t.allLit)}</button>
+<button type="button" data-lit="home" aria-pressed="false">${esc(t.homeLit)}</button>
+</div>
 </div>
 <div data-part="open" hidden>
 <p>${esc(t.openHint)}</p>

@@ -7,6 +7,7 @@ import { FIGURES } from './figures.ts';
 import { buildGlass } from './glass.ts';
 import { watchHand } from '@khelias/geo/house/hand';
 import { makeKit, type Kit } from './kit.ts';
+import type { Kept } from './link.ts';
 import type { Keep } from '@khelias/geo/house/parts';
 import { picture } from '@khelias/geo/house/picture';
 import { lowParts, openBySize, openUp, partAt, type Areas, type LowPart, type Opened } from '@khelias/geo/house/canopy';
@@ -17,7 +18,8 @@ import { newYear } from './newyear.ts';
 import { GROUND, VIEW, clear, doorSpot, freeSpot, outOfTrees, glassRadius, placeBuildings, treesFor, turnOf, usualDoor, type Door, type PlacedBuilding, type Taken, type TreeSpot } from './place.ts';
 import type { HouseFacts } from '@khelias/geo/house/register';
 import type { Around } from '@khelias/geo/state/around';
-import type { Changes, Fittings, OnWall } from '@khelias/geo/house/shape';
+import { doorOfHome, frontOfRow, homeAt, roomFor, rowOf } from '@khelias/geo/house/row';
+import { wallsOf, type Changes, type OnWall } from '@khelias/geo/house/shape';
 import { buildRoom } from './room.ts';
 import { watchTurn } from './turning.ts';
 import { startSmoke, startSnow } from './snow.ts';
@@ -40,6 +42,10 @@ export interface Shown {
   yard?: Yard;
   /** the compass bearing of the side in front, for a house whose link knows it */
   front?: number;
+  /** how many homes stand side by side in it, and what is lit where not everything is, as its link has them */
+  homes?: Kept['homes'];
+  rowLeft?: Kept['rowLeft'];
+  lit?: Kept['lit'];
   /** what lies round a house chosen here, by which its front door's side is guessed, and its short address */
   guess?: { around: Around; address: string } | null;
   /** it came in a link: at the turn of the year it has fireworks */
@@ -61,6 +67,9 @@ export interface Standing {
   changes: Changes;
   /** the compass bearing of the side in front, where it is known */
   front: number | undefined;
+  /** as many as somebody has said; where a part of it is opened it may have room for fewer, which its row then tells */
+  homes: Kept['homes'];
+  rowLeft: Kept['rowLeft'];
 }
 
 export interface Stage {
@@ -86,7 +95,7 @@ export interface Stage {
   touch(clientX: number, clientY: number): Touch | null;
   /** Whether a point of the page is on the brass plate, or on the globe at all. */
   part(clientX: number, clientY: number): 'plate' | 'globe' | null;
-  fittings(): Fittings | null;
+  fittings(): House['fittings'] | null;
   /** The parts of the chosen house that can be opened. */
   low(): readonly LowPart[];
   /** Whether it has a yard that one can stand in. */
@@ -101,8 +110,13 @@ export interface Stage {
   style(): Chosen | null;
   /** Where the front door was guessed to be, for a house chosen here. */
   guessed(): OnWall | null;
-  /** Builds the same house again as it was put right. A front door that comes to another side turns that side to the front. */
-  change(changes: Changes): Standing;
+  /** Builds the same house again as it was put right, with this many homes in it: a front door that is only `offered` stays in
+   * the middle of its home. One that comes to another side turns that side to the front. */
+  change(changes: Changes, homes?: number, offered?: boolean): Standing;
+  /** The most homes that fit side by side in it. */
+  roomFor(): number;
+  /** Lights these windows, or all as they were. */
+  light(lit: Kept['lit']): void;
   /** Draws a line round one of its doors, 0 the front door, until told otherwise; never in a picture. */
   mark(door: number | null): void;
   paint(color: string): void;
@@ -253,7 +267,7 @@ export function openStage(host: HTMLElement): Stage | null {
     const [first] = now?.placed ?? [];
     if (!land || !now || !first) return;
     home = layer(land.group, home);
-    house = buildHouse(first, now.facts, now.color, home.kit, true, now.changes, now.opened);
+    house = buildHouse(first, now.facts, now.color, home.kit, true, now.changes, now.opened, now);
     home.group.add(house.group);
     house.mark(marked);
   };
@@ -360,19 +374,22 @@ export function openStage(host: HTMLElement): Stage | null {
     const main = mended(shown.main);
     const radius = glassRadius(main);
     const low = lowParts(main);
-    const guess = shown.guess ? frontOf(main, shown.guess.around, shown.guess.address) : null;
+    const lies = shown.guess;
+    const row = lies && shown.homes ? frontOfRow(main, lies.around, lies.address, shown.homes) : null;
+    const guess = row ?? (lies ? frontOf(main, lies.around, lies.address) : null);
+    const homes = lies && !row ? undefined : shown.homes;
     const guessed = guess && kept(guess.door);
     const asked = guessed ? { ...shown.changes, door: guessed } : shown.changes;
     const part = areas && !asked.open ? openBySize(low, areas) : null;
     const changes = (part && toggleOpen({ low, doors: [guess?.door ?? usualDoor(main)] }, asked, part, guessed)) ?? asked;
     const opened = openUp(main, openOf(low, changes), low);
     const front = guess?.bearing ?? shown.front;
-    now = { ...shown, changes, main, radius, low, opened, placed: [], turn: turnOf(opened.building, changes.door, front), guessed, ...(front !== undefined && { front }) };
+    now = { ...shown, homes, changes, main, radius, low, opened, placed: [], turn: turnOf(opened.building, changes.door, front), guessed, ...(front !== undefined && { front }) };
     buildAll();
-    const side = guess && doorSide();
+    const side = guess || (homes && front === undefined) ? doorSide() : null;
     if (side !== null) bringFront(side);
     // what was not chosen is told too: a link that says nothing of the frames is one from before they had a colour
-    return { changes: { ...now.changes, style: { ...now.changes.style, frame: house?.style.frame ?? null } }, front: now.front };
+    return { changes: { ...now.changes, style: { ...now.changes.style, frame: house?.style.frame ?? null } }, front: now.front, homes, rowLeft: homes && now.rowLeft ? true : undefined };
   };
 
   const clearing = (label: string) => {
@@ -606,7 +623,7 @@ export function openStage(host: HTMLElement): Stage | null {
     },
     async show(shown, signal) {
       if (cloud.thick < 1) await new Promise<void>((done) => { waiting.push(done); });
-      if (signal.aborted) return { changes: shown.changes, front: shown.front };
+      if (signal.aborted) return { changes: shown.changes, front: shown.front, homes: shown.homes, rowLeft: shown.rowLeft };
       const stands = build(shown);
       named = shown.label;
       festive = shown.gift && newYear(new Date()) !== null;
@@ -673,26 +690,50 @@ export function openStage(host: HTMLElement): Stage | null {
     men: () => standing,
     style: () => house?.style ?? null,
     guessed: () => now?.guessed ?? null,
-    change(changes) {
-      if (!now) return { changes, front: undefined };
+    change(changes, homes = now?.homes, offered = false) {
+      if (!now) return { changes, front: undefined, homes: undefined, rowLeft: undefined };
       const [side, stood] = [doorSide(), now.turn];
+      const before = house?.fittings.row ?? null;
+      // a door that was only offered goes to the middle of its home as the homes grow wider
+      if (offered && homes && homes !== now.homes && changes.door && side !== null && house) {
+        const walls = wallsOf(now.opened.building);
+        const row = rowOf(now.main, walls, side, homes, now.rowLeft);
+        const others = house.fittings.doors.slice(1, 1 + changes.doors.length).filter((d) => d !== null);
+        // one in the gable stays there
+        const door = row?.side === side ? doorOfHome(walls, row, homeAt(row, changes.door), others) : null;
+        if (door) changes = { ...changes, door: kept(door) };
+        if (now.guessed) now.guessed = changes.door;
+      }
       const doors = () => [house?.door, ...(house?.door?.others ?? [])].map((d) => d && [d.x, d.z, d.nx, d.nz].map((v) => v.toFixed(2)).join(' ')).join();
       const was = doors();
       if (changes.open !== now.changes.open) now.opened = openUp(now.main, openOf(now.low, changes), now.low);
       now.changes = changes;
+      now.homes = homes;
       buildHome();
       const to = doorSide();
+      // with the door in a gable the other homes' stay on the side where they were
+      if (before && to !== null) now.rowLeft = before.side === (to + 3) % 4 || undefined;
       // also where the door that a link knew has no room any more, and the house has found it another side
-      if (to !== null && (to !== side || (now.front !== undefined && to * 90 !== now.turn)) && bringFront(to)) {
+      if (to !== null && (to !== side || ((now.front !== undefined || homes) && to * 90 !== now.turn)) && bringFront(to)) {
         turn.from(hand.yaw, ((now.turn - stood) * Math.PI) / 180);
         // the trees find new places under it
         if (!reduced) snow.shake(0.5, Math.sign(turn.ground()), 0.6, yaw());
       }
       // the path leads to the front door, and nothing stands before the others, wherever the change has put them
       else if (doors() !== was) buildYard();
+      // the homes stand along a side, which the link has to know
+      if (to !== null && homes && now.front === undefined) bringFront(to);
       renderer.shadowMap.needsUpdate = true;
       wake();
-      return { changes: pinned(house?.fittings ?? { doors: [] }, now.changes, now.front), front: now.front };
+      return { changes: pinned(house?.fittings ?? { doors: [] }, now.changes, now.front), front: now.front, homes: now.homes || undefined, rowLeft: now.homes ? now.rowLeft : undefined };
+    },
+    roomFor: () => (now ? roomFor(now.main, wallsOf(now.opened.building), ((now.turn / 90) % 4) as Side, now.rowLeft) : 0),
+    light(lit) {
+      if (!now) return;
+      now.lit = lit;
+      buildHome();
+      renderer.shadowMap.needsUpdate = true;
+      wake();
     },
     mark(door) {
       if (door === marked) return;

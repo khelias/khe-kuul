@@ -219,6 +219,16 @@ main[data-state='edit'] .bottom { display: none; }
 .doors button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.5rem; border-radius: 0.8rem; background: rgb(255 255 255 / 0.08); font-weight: 500; }
 .doors button[hidden] { display: none; }
 .doors svg { width: 1.15rem; height: 1.15rem; }
+/* with one more row in it, it is as high as the others all the same */
+[data-part='windows']:has(.lights:not([hidden])) .kinds button { height: 2.75rem; }
+[data-part='windows']:has(.lights:not([hidden])) .colours, [data-part='windows']:has(.lights:not([hidden])) p, [data-part='windows']:has(.lights:not([hidden])) .lights { margin-top: 0.5rem; }
+.lights button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--brass); color: var(--brass); }
+.count { flex: 2; display: flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.count[hidden], .lights[hidden] { display: none; }
+.count span { margin-right: auto; }
+.count button { flex: none; width: 2.75rem; padding: 0; }
+.count button:disabled { opacity: 0.35; }
+.count output { min-width: 1.4rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 .done { width: 100%; background: var(--ivory); }
 /* over the table, between the globe and the buttons */
 .ask { width: 100%; max-width: 26rem; margin: 0 auto 1rem; animation: rise-in 280ms var(--ease); }

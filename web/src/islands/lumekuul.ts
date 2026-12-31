@@ -6,7 +6,7 @@ import { MOST_MEN, OWN, USUAL_YARD, type Own, type Yard } from '../globe/company
 import { count } from '../globe/count.ts';
 import { placeOf } from '../globe/steps.ts';
 import type { Letter } from '../globe/letter.ts';
-import { bare, fromLink, MOST_DOORS, toLink, type Kept } from '../globe/link.ts';
+import { bare, fromLink, MOST_DOORS, MOST_LIT, toLink, type Kept } from '../globe/link.ts';
 import { shakenByApp, watchPhone } from '../globe/motion.ts';
 import { ownColours } from '../globe/own.ts';
 import { newYear } from '../globe/newyear.ts';
@@ -17,9 +17,12 @@ import { fetchMap, readTrees } from '../globe/trees.ts';
 import { clean, LONGEST, type Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
 import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
+import type { House } from '../globe/building.ts';
 import type { Stage, Touch } from '../globe/scene.ts';
 import { readAreas, readFacts, readRecord } from '@khelias/geo/house/register';
-import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias/geo/house/shape';
+import { homeAt, homesIn, isRow } from '@khelias/geo/house/row';
+import { isSmall, NO_CHANGES, same, touched, type Changes, type MoreDoor } from '@khelias/geo/house/shape';
+import { sideOfWall } from '@khelias/geo/house/front';
 import { askAround } from '@khelias/geo/state/around';
 import { fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
 import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
@@ -163,6 +166,10 @@ let rivals: readonly AddressPick[] = [];
 let offered: number | undefined;
 /** Whether a hand has put its front door where it is: until then a touch moves that door, afterwards it brings one more. */
 let placed = false;
+/** Whether it is a row house, by the register or by its link: only then it is asked how many homes it has. */
+let inRow = false;
+/** Whether a touch on a window says that it is one's own home's. */
+let lighting = false;
 
 /** Whether somebody has made the house in the globe theirs, by its address or by putting it right, and not only looked at it. */
 let made = false;
@@ -184,7 +191,7 @@ const stage = files.then((scene) => {
 stage.catch(() => { tell(t.failed); });
 
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
-const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed });
+const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, inRow });
 const nameOnShelf = ({ code, x, y }: Kept) => code || `${String(x)} ${String(y)}`;
 function keep(change: Partial<Kept>): void {
   if (!shown) return;
@@ -194,7 +201,7 @@ function keep(change: Partial<Kept>): void {
   history.replaceState(standing(), '', whose === 'sent' && cameBy ? `#${cameBy}` : link);
   // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
   document.querySelector('link[rel="canonical"]')?.remove();
-  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.sign || (shown.words?.address ?? t.nameless), link, placed, offered });
+  if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.sign || (shown.words?.address ?? t.nameless), link, placed, offered, inRow });
 }
 
 /** The kinds that can be chosen, as their buttons and a house's style name them. */
@@ -218,19 +225,41 @@ function showStyle(): void {
   const { kind: door, paint } = pickedLook();
   for (const kind of KINDS) press(kind, String({ ...style, door, paint }[kind]));
   showDoors();
+  showHomes();
   const yard = shown.yard ?? USUAL_YARD;
   for (const what of OWN) all(`[data-own="${what}"]`).forEach((b) => { b.setAttribute('aria-pressed', String(yard[what])); });
   all('[data-men]').forEach((b) => { b.setAttribute('aria-label', `${t.men}: ${String(globe?.men() ?? 0)}`); });
   all('[data-count]').forEach((b) => { b.textContent = String(globe?.men() ?? 0); });
 }
+/** Without the doors of the other homes, which are where their homes are. */
+const byHand = (fittings: House['fittings'], { doors }: Changes): House['fittings'] => ({ ...fittings, doors: fittings.doors.slice(0, 1 + doors.length) });
+/** The homes of a row house, and what is lit. */
+function showHomes(): void {
+  // as many as there is room for
+  const homes = globe?.fittings()?.row?.count ?? 1;
+  const alone = lighting || (shown?.lit === 'home' && homes > 1);
+  need<HTMLElement>('[data-homes]').hidden = !inRow;
+  need<HTMLElement>('[data-home-count]').textContent = String(homes);
+  all<HTMLButtonElement>('[data-home]').forEach((b) => { b.disabled = b.dataset.home === '1' ? homes >= (globe?.roomFor() ?? 0) : homes < 2; });
+  // where a block's flats are nobody knows, so there each window is told by a touch
+  need<HTMLElement>('[data-lights]').hidden = homes < 2 && !isBlock();
+  all('[data-lit]').forEach((b) => { b.setAttribute('aria-pressed', String((b.dataset.lit === 'home') === alone)); });
+  need<HTMLElement>('[data-windows-hint]').textContent = lighting ? t.litHint : t.windowsHint;
+}
+/** Three storeys or more, one over the other. */
+function isBlock(): boolean {
+  const floors = shown?.facts?.floors;
+  return !!known && known.main.tyyp === 10 && (floors ? floors > 2 : !isSmall(known.main));
+}
 /** Which door is being put right, and what can be done with it. */
 function showDoors(): void {
-  const fittings = globe?.fittings();
+  const there = globe?.fittings();
+  const fittings = there && shown && byHand(there, shown.changes);
   const count = fittings ? doorCount(fittings) : 0;
   need<HTMLElement>('[data-less-door]').hidden = count < 2;
-  need<HTMLElement>('[data-door-hint]').textContent = count > 1 ? t.doorsHint : placed || count === 0 ? t.doorHint : t.doorFirst;
-  // with one door there is nothing to tell apart
-  globe?.mark(state === 'edit' && part === 'door' && count > 1 ? picked : null);
+  need<HTMLElement>('[data-door-hint]').textContent = count > 1 ? t.doorsHint : there?.row ? t.homesHint : placed || count === 0 ? t.doorHint : t.doorFirst;
+  // with one door there is nothing to tell apart, but for one's own among the other homes'
+  globe?.mark(state === 'edit' && part === 'door' && (count > 1 || there?.row) ? picked : null);
 }
 /** The front door, or the next one on a house that has no room for it. */
 const firstDoor = () => Math.max(0, globe?.fittings()?.doors.findIndex((d) => d !== null) ?? 0);
@@ -245,11 +274,11 @@ function accept(): void {
   other.hidden = true;
 }
 /** The house as somebody puts it right. */
-function change(changes: Kept['changes']): void {
+function change(changes: Kept['changes'], homes = shown?.homes): void {
   accept();
   const before = globe?.lacking() ?? [];
-  const { changes: stands, front } = globe?.change(changes) ?? { changes, front: undefined };
-  keep({ changes: stands, ...(front !== undefined && { front }) });
+  const stands = globe?.change(changes, homes, !placed) ?? { changes, front: undefined, homes, rowLeft: undefined };
+  keep({ changes: stands.changes, ...(stands.front !== undefined && { front: stands.front }), homes: stands.homes, rowLeft: stands.rowLeft });
   // the path to a door that was moved may take somebody's place
   if (globe?.lacking().some((what) => !before.includes(what))) crowded();
   showStyle();
@@ -269,6 +298,46 @@ for (const kind of KINDS) {
     const beside = picked > 0 && look;
     change(beside ? editDoor(shown.changes, picked, beside) : { ...shown.changes, style: { ...shown.changes.style, [kind]: value } });
   });
+}
+
+tapped('[data-home]', (b) => {
+  if (!shown) return;
+  const homes = (globe?.fittings()?.row?.count ?? 1) + Number(b.dataset.home);
+  // one home is a house like any other, all of it one's own
+  if (homes < 2 && shown.lit === 'home') light(undefined);
+  change(shown.changes, homes < 2 ? 0 : homes);
+});
+/** Lights these windows only, or as many as there were. */
+function light(lit: Kept['lit']): void {
+  accept();
+  globe?.light(lit);
+  keep({ lit });
+}
+tapped('[data-lit]', (b) => {
+  const home = b.dataset.lit === 'home';
+  const row = home && !!globe?.fittings()?.row;
+  lighting = home && !row;
+  said.textContent = '';
+  if (row || shown?.lit) light(row ? 'home' : undefined);
+  showHomes();
+});
+/** Says of a window in a block that it is one's own home's, or that it is not. */
+function tapWindow(fittings: House['fittings'], spot: Touch | null): void {
+  const window = spot && touched(fittings.windows, spot, fittings.kind);
+  if (!window) {
+    say(said, t.missedWindow);
+    return;
+  }
+  const now = Array.isArray(shown?.lit) ? shown.lit : [];
+  const others = now.filter((w) => !same(w, window, 0.6, 0.6));
+  if (others.length === now.length && now.length >= MOST_LIT) {
+    say(said, t.enoughLit);
+    return;
+  }
+  said.textContent = '';
+  const { x, y, z, nx, nz } = window;
+  const lit = others.length < now.length ? others : [...now, { x, y, z, nx, nz }];
+  light(lit.length > 0 ? lit : undefined);
 }
 
 /** Who and what is in the yard. */
@@ -454,6 +523,7 @@ interface Wish {
   yard?: Kept['yard'];
   front?: Kept['front'];
   homes?: Kept['homes'];
+  rowLeft?: Kept['rowLeft'];
   lit?: Kept['lit'];
   words?: Kept['words'];
   /** how it was chosen, for the count */
@@ -469,6 +539,7 @@ interface Wish {
   /** what the page knew of its front door before a reload */
   offered?: number | undefined;
   placed?: boolean | undefined;
+  inRow?: boolean | undefined;
   /** the short link that it came by */
   short?: string;
 }
@@ -573,7 +644,7 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 }
 
 /** Puts it into the globe; gives back what went wrong, or nothing. */
-async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, homes, lit, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
+async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, homes, rowLeft, lit, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put, inRow: rowBefore }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
   const [first] = picks;
   if (!first) return t.noAddress;
   // the register has a home's record under its building; a link is asked for as it always was
@@ -641,9 +712,11 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const color = wanted ?? usual.color;
   const dressed = wanted ? wished : { ...wished, style: { ...wished.style, paint: wished.style.paint ?? usual.paint } };
   // only a house chosen here has a record: a sent one stays as it was sent
-  const { changes, front: faces } = await on.show({
+  const chosenHere = way || typed;
+  const counted = homes ?? (chosenHere ? homesIn(record, main.ehr) ?? undefined : undefined);
+  const stands = await on.show({
     main, all: around, label: words?.sign || (label ?? ''), facts, color, changes: dressed, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
-    ...(front !== undefined && { front }), guess: lies && { around: lies.now(), address: picked.shortAddress },
+    ...(front !== undefined && { front }), ...(counted && { homes: counted }), ...(rowLeft && { rowLeft }), ...(lit && { lit }), guess: lies && { around: lies.now(), address: picked.shortAddress },
   }, signal);
   if (signal.aborted) {
     names.abort();
@@ -662,9 +735,11 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const code = main.ehr && by?.ehr === main.ehr && by.etak === main.etak ? '' : number;
   // the address as it was chosen: looked up by its building it may come out as another one of the same house
   const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
-  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(faces !== undefined && { front: faces }), ...(homes && { homes }), ...(lit && { lit }), ...(together && { words: together }) };
-  offered = lies ? faces : before;
+  shown = { code, x, y, color, facts, changes: stands.changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(stands.front !== undefined && { front: stands.front }), ...(stands.homes && { homes: stands.homes }), ...(stands.rowLeft && { rowLeft: stands.rowLeft }), ...(lit && { lit }), ...(together && { words: together }) };
+  offered = lies ? stands.front : before;
   placed = put ?? wished.door !== null;
+  inRow = rowBefore ?? (homes !== undefined || (!!chosenHere && isRow(record)));
+  lighting = Array.isArray(lit);
   known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };
   tellHouse();
   countShown(from !== 'sent', { way, again });
@@ -695,9 +770,9 @@ function open(): boolean {
   clearTimeout(writing);
   // a sheet tells later that it was closed, and the address bar has the new link by then
   signed = false;
-  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean } | null;
+  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean; inRow?: boolean } | null;
   const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
-  const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered, placed: before?.placed };
+  const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered, placed: before?.placed, inRow: before?.inRow };
   const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how });
   if (kept) show(wished(kept), from);
   else void openShort(short, from, how.sealed, wished);
@@ -850,7 +925,7 @@ tapped('[data-done]', () => {
 
 tapped('[data-less-door]', () => {
   const fittings = globe?.fittings();
-  const changes = shown && fittings && removeDoor(fittings, shown.changes, picked);
+  const changes = shown && fittings && removeDoor(byHand(fittings, shown.changes), shown.changes, picked);
   if (!changes) return;
   said.textContent = '';
   picked = 0;
@@ -867,9 +942,23 @@ function repaired(changes: Changes | null, not: string): void {
   change(changes);
 }
 /** A touch while the doors are put right: the first one says where the front door is, then, as with the windows, a bare wall gets
- * one more. A door is picked by it, and one that is too near for another beside it comes to the touch. */
-function tapDoor(fittings: Fittings, now: Changes, spot: Touch | null): void {
-  const which = spot && doorUnderTouch(fittings, spot);
+ * one more. A door is picked by it, and one that is too near for another beside it comes to the touch. In a row house a touch on
+ * another home, or on its door, says that this one is one's own. */
+function tapDoor(there: House['fittings'], now: Changes, spot: Touch | null): void {
+  const fittings = byHand(there, now);
+  const which = spot && doorUnderTouch(there, spot);
+  const { row, doors: [own] } = there;
+  const theirs = which !== null && which >= fittings.doors.length ? there.doors[which] : null;
+  const another = theirs ?? (which === null && spot?.wall && row && own && sideOfWall(spot) === row.side && homeAt(row, spot) !== homeAt(row, own) ? spot : null);
+  if (another) {
+    const changes = moveDoor(fittings, now, another);
+    if (changes) {
+      placed = true;
+      picked = 0;
+    }
+    repaired(changes, t.noDoor);
+    return;
+  }
   if (which !== null) {
     said.textContent = '';
     // a touch on the offered door says that it is right
@@ -901,6 +990,10 @@ function tapHouse(x: number, y: number): void {
   const spot = globe.touch(x, y);
   if (part === 'door') {
     tapDoor(fittings, shown.changes, spot);
+    return;
+  }
+  if (part === 'windows' && lighting) {
+    tapWindow(fittings, spot);
     return;
   }
   const repair = repairs.get(part);
@@ -1311,13 +1404,13 @@ const mine = need<HTMLElement>('[data-mine]');
 function showMine(): void {
   const all = globes();
   mine.hidden = need<HTMLElement>('[data-has-mine]').hidden = all.length === 0;
-  need<HTMLElement>('[data-made]').replaceChildren(...all.map(({ house, label, link, placed, offered }) => {
+  need<HTMLElement>('[data-made]').replaceChildren(...all.map(({ house, label, link, placed, offered, inRow }) => {
     const [row, go, away] = [document.createElement('li'), document.createElement('button'), document.createElement('button')];
     go.type = away.type = 'button';
     go.textContent = label;
     go.addEventListener('click', () => {
       void phone.ask();
-      history.pushState({ mine: true, back: false, sealed: false, placed, offered }, '', link);
+      history.pushState({ mine: true, back: false, sealed: false, placed, offered, inRow }, '', link);
       if (!open()) refuse();
     });
     away.className = 'cross';

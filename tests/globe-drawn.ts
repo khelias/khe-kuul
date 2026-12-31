@@ -16,7 +16,7 @@ const kit = new Proxy({}, {
 
 const cm = (v: number) => Math.round(v * 100) / 100 || 0;
 /** What stands on the chosen house and in its yard, as scene.ts puts it together. */
-export function drawn({ changes, facts, color, front }: Pick<Kept, 'changes' | 'facts' | 'color' | 'front'>, main: TileBuilding) {
+export function drawn({ changes, facts, color, front, homes, rowLeft, lit }: Pick<Kept, 'changes' | 'facts' | 'color' | 'front' | 'homes' | 'rowLeft' | 'lit'>, main: TileBuilding) {
   const low = lowParts(main);
   const open = (changes.open ?? []).flatMap((o) => partAt(low, o) ?? []);
   const opened = openUp(main, open, low);
@@ -24,7 +24,7 @@ export function drawn({ changes, facts, color, front }: Pick<Kept, 'changes' | '
   const placed = placeBuildings(main, [main], radius, turnOf(opened.building, changes.door, front));
   const [first] = placed;
   if (!first) throw new Error('no house');
-  const built = buildHouse(first, facts ?? NO_FACTS, color, kit, true, changes, opened);
+  const built = buildHouse(first, facts ?? NO_FACTS, color, kit, true, changes, opened, { ...(homes && { homes }), ...(rowLeft && { rowLeft }), ...(lit && { lit }) });
   const { doors: [door, ...more], windows } = built.fittings;
   const at = (d: typeof door) => (d ? [d.x, d.z, d.nx, d.nz, d.width].map(cm).join(' ') : null);
   return {

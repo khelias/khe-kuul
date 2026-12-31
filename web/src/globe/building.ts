@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import {
-  alongEaves, chimneyOf, cornersOf, doorsOf, eavesOf, isSmall, nines, overhang, roofEdges, standing, storeyOf, wallsOf, windowKind, windowsOf, NO_CHANGES, USUAL, WINDOWS,
+  alongEaves, chimneyOf, cornersOf, doorsOf, eavesOf, isSmall, nines, overhang, roofEdges, same, standing, storeyOf, wallsOf, windowKind, windowsOf, NO_CHANGES, USUAL, WINDOWS,
   type Changes, type Fittings, type OnWall, type Segment,
 } from '@khelias/geo/house/shape';
 import type { Opened } from '@khelias/geo/house/canopy';
+import type { Side } from '@khelias/geo/house/front';
+import { homeAt, homeDoors, rowOf, type Row } from '@khelias/geo/house/row';
 import type { Kit } from './kit.ts';
+import type { Kept } from './link.ts';
 import { flat, many, wallGeometry, type Part } from '@khelias/geo/house/parts';
 import { PANES, paneFor } from './panes.ts';
 import { facing, type Door, type PlacedBuilding } from './place.ts';
@@ -47,7 +50,8 @@ export interface House {
   group: THREE.Group;
   /** its walls alone, for finding what a finger is on */
   shell: THREE.Mesh | null;
-  fittings: Fittings;
+  /** its doors are the front door, those of `Changes.doors`, then the other homes' */
+  fittings: Fittings & { row: Row | null };
   /** what its walls, windows and door are, chosen by hand or not */
   style: Chosen;
   /** the chimney's mouth in the scene's metres, where smoke comes out */
@@ -63,7 +67,7 @@ export interface House {
 /** `chosen` is the one the globe is about: only it has doors, a chimney, icicles and lights. */
 export function buildHouse(
   p: PlacedBuilding, facts: HouseFacts, color: string, kit: Kit, chosen = true, changes: Changes = NO_CHANGES,
-  opened: Opened = { building: p.building, posts: [], beams: [] },
+  opened: Opened = { building: p.building, posts: [], beams: [] }, { homes = 0, rowLeft, lit: own }: Pick<Kept, 'homes' | 'rowLeft' | 'lit'> = {},
 ): House {
   const { building: b, posts, beams } = opened;
   const { keep } = kit;
@@ -119,14 +123,23 @@ export function buildHouse(
   const walls = wallsOf(b);
   // the front door first
   const looks = [{ kind: style.door, paint: style.paint }, ...changes.doors].map((d) => ({ kind: DOORS[d.kind] ?? 'panel', paint: PAINTS[d.paint] ?? PAINTS[0] }));
-  const doors = chosen ? doorsOf(walls, changes, ...facing(p.turn), looks.map((l) => doorWidth(l.kind))) : [];
+  const byHand = chosen ? doorsOf(walls, changes, ...facing(p.turn), looks.map((l) => doorWidth(l.kind))) : [];
+  // as place.ts turns it: the side in front looks to the viewer
+  const row = chosen ? rowOf(p.building, walls, (((Math.round((-p.turn * 2) / Math.PI) % 4) + 4) % 4) as Side, homes, rowLeft) : null;
+  const doors = [...byHand, ...(row ? homeDoors(walls, row, standing(byHand), looks[0] && doorWidth(looks[0].kind)) : [])];
   // a link may have no front door that fits: then the next one has the path
   const [door, ...more] = standing(doors);
   // the windows stay where the house's year puts them, also when they are of another kind
   const kind = { ...(WINDOWS[style.panes] ?? USUAL), step: windowKind(facts.year).step };
   const was = b === p.building ? walls : wallsOf(p.building);
   const storey = storeyOf(eavesOf(was), facts.floors);
-  const windows = windowsOf(b, walls, storey, standing(doors), kind, changes, was);
+  const usual = windowsOf(b, walls, storey, standing(doors), kind, changes, was);
+  const [mine] = doors;
+  const atHome = own === 'home' && row && mine ? (w: OnWall) => homeAt(row, w) === homeAt(row, mine) : null;
+  const told = (w: OnWall) => Array.isArray(own) && own.some((o) => same(o, w, 0.6, 0.6));
+  // where none of the told ones is there any more the house does not go dark
+  const alight = atHome ?? (usual.some(told) ? told : null);
+  const windows = alight ? usual.map((w) => ({ ...w, lit: alight(w) })) : usual;
   // the glass, a little smaller than the window that the wall has room for; what is seen in it stands in its
   // widest light, and a narrow one beside that has a curtain
   const [glassW, glassH] = [kind.width - 0.13, kind.height - 0.15];
@@ -187,10 +200,11 @@ export function buildHouse(
   }
 
   doors.forEach((d, i) => {
-    const look = looks[i];
+    // the other homes' doors are like one's own
+    const [look, home] = [looks[i] ?? looks[0], i >= byHand.length];
     // a new door had a dark surround before frames had a colour, and has it still beside the first one
     if (!d || !look) return;
-    buildDoor(d, look.kind, look.paint, look.kind === 'modern' && style.frame === 0 ? kit.edge : frame, kit, put, on, i === 0);
+    buildDoor(d, look.kind, look.paint, look.kind === 'modern' && style.frame === 0 ? kit.edge : frame, kit, put, on, i === 0 || home, !home || !atHome);
     if (i > 0 || look.kind === 'modern') return;
     const wreath = new THREE.Mesh(keep(new THREE.TorusGeometry(0.2, 0.065, 8, 20)), kit.green);
     wreath.position.set(d.x + d.nx * 0.2, 1.38, d.z + d.nz * 0.2);
@@ -221,7 +235,7 @@ export function buildHouse(
   return {
     group,
     shell,
-    fittings: { walls, doors, windows, storey, kind },
+    fittings: { walls, doors, windows, storey, kind, row },
     style,
     smoke: chimney && [mouthX, chimney[1] + 1.3, mouthZ],
     door: door ? { ...seen(door), others: more.map(seen) } : null,

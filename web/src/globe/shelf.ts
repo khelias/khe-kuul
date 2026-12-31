@@ -8,6 +8,8 @@ export interface Globe {
   /** whether a hand has put its front door where it is, and else the side that was offered; not known of one from before */
   placed?: boolean;
   offered?: number | undefined;
+  /** whether it is a row house, also when somebody has said that it is one home */
+  inRow?: boolean;
 }
 
 /** The page is alone on its address, so a short name does. */

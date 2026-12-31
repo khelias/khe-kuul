@@ -23,6 +23,11 @@ const LINKS = {
   'the gable in front, with its door': '#HCpLwVIFcabvOBzVXJbUCpub-5ZUeogPzs4',
   'the west in front, its door on a wall that is gone': '#HCpLwVTJSJRfY6Kst1vfw5oH-N0Yaq6d4GnJ',
   'a second door': '#6WGf1zEDTQhxUB2mhs-El5iliuq2HYiNR8xnkntkO0wDgp0ervNImL1LQwS3w',
+  'three homes in a row': '#BEWjGz9dArHNhhGdaVg6y-1jruonhDihfmin87a',
+  'three homes in a row, one\'s own lit': '#BEWjGz9dArHNhhGdaVg6y-89hwrEBnHWjadAbvmOROJf',
+  'two homes, one\'s own with its door in the gable, and lit': '#HCpLuotUc1OqjHNzS7dLwVYe-1yTX7PBJ94EHIX2CHM5Bc',
+  'two homes to the left of the gable with one\'s own door': '#HCpLuotUc1OqjHNzS7dLwVYe-89hwkZyh3RTJR9wEx36wxf',
+  'one window lit': '#BEWjGz9dArHNhhGdaVg6y-9GBca4LTGdsxYuldPyz05wWXXp',
 };
 
 describe('a link that people have sent', () => {

@@ -19,11 +19,13 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - Numbered fields after a dash carry the address as chosen, a name and a line of words
   (`globe/words.ts`), the frames' colour, real trees, who is in the yard (`globe/company.ts`), more
   doors and windows of their own kind (10 and 11), the compass bearing of the side in front (12),
-  the homes of a row house and what is lit (13 and 14, kept but not drawn yet), and what the plate says
-  in place of the address (15), which stays in the link beside it. 7 and 9 are promised to the
-  neighbourhood, whose own window is in 14, so 8 stays unused; 16 to houses made by hand. A link without
-  a field means what it meant before the field: pale frames, invented trees, one snowman, one door,
-  equal windows, a long side in front (`sideOf`). The words are anybody's text: only ever written as text, and shown as the sender's.
+  how many homes a row house has (13; one's own is the one with the front door, and an `l` says that with that door in
+  the gable the others' are to its left), what is lit (14), and
+  what the plate says in place of the address (15), which stays in the link beside it. 7 and 9 are promised
+  to the neighbourhood, whose own window is in 14, so 8 stays unused; 16 to houses made by hand. A link
+  without a field means what it meant before the field: pale frames, invented trees, one snowman, one
+  door, equal windows, a long side in front (`sideOf`), one home, windows lit as the house has them. The
+  words are anybody's text: only ever written as text, and shown as the sender's.
 - A short link is `#1-` and a key ([ADR-001](docs/decisions/001-a-short-link-opens-a-locked-text.md)):
   made while the "Jaga" sheet is open, and the long one goes when it is not ready, counted as
   `long`. The maker's own address bar and shelf (`globe/shelf.ts`) keep the long one.
@@ -37,8 +39,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   from a machine with the operator's wrangler login. It is the only way out: it tests the links
   before and opens them on the site after. `proov` has a database of its own and stays out of search.
 - It prints the version that was there. The way back is `npx wrangler rollback <version> --env ""`,
-  never past the first version that reads the four quiet colours at the end of `paints`
-  (`6d4bff4e-6456-43ed-b2ed-07001b50136b`): links with them do not open in an older one.
+  never past the first version that reads the fields 13 to 15
+  (`0486041a-df0b-43bc-8868-28a99e71c8fb`): an older one loses what links with them say.
 - What a link may newly hold, a colour too, is read by one live version before the next one writes it: else the
   way back leaves sent links that do not open. `scripts/deploy.sh live <worktree>` takes that earlier commit of main.
 - `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,

@@ -28,6 +28,8 @@ export interface Kept {
   front?: number;
   /** how many homes stand side by side; one's own is the one with the front door, so that it follows that door to another side */
   homes?: number;
+  /** where one's own door is in the gable: the homes' other doors are on the side to its left, not on the one to its right */
+  rowLeft?: true;
   /** what is lit where not everything is: one's own home, or these windows */
   lit?: 'home' | OnWall[];
   words?: Words;
@@ -113,9 +115,10 @@ const spellPanes = (panes: Changes['panes']) => spellOwn(WIDE.pane, panes.map((w
 const readPanes = (text: string): Changes['panes'] => readOwn(text, WIDE.pane, [2 * FAR, 2 * FAR, HIGH, 360, KINDS])
   .map(([x = 0, z = 0, y = 0, turn = 0, kind = 0]) => ({ ...spotOf(x, z, y, turn), kind }));
 
-function readHomes(text: string): number | null {
-  const count = text.length === 1 ? DIGITS.indexOf(text) : -1;
-  return count >= 2 && count <= MOST_HOMES ? count : null;
+/** The number, and an `l` after it where they stand to the left. */
+function readHomes(text: string): Pick<Kept, 'homes' | 'rowLeft'> {
+  const count = /^[0-9A-Za-z]l?$/.test(text) ? DIGITS.indexOf(text.charAt(0)) : -1;
+  return count >= 2 && count <= MOST_HOMES ? { homes: count, ...(text.length > 1 && { rowLeft: true }) } : {};
 }
 /** One letter is never the spots of windows, which take eight each. */
 const OWN_HOME = 'k';
@@ -127,7 +130,7 @@ const readLit = (text: string): Kept['lit'] | null => {
 };
 
 /** `colours` keeps its order: a link holds a place in it. */
-export function toLink({ code, x, y, color, facts, changes, trees, yard, front, homes, lit, words = {} }: Kept, colours: readonly string[]): string {
+export function toLink({ code, x, y, color, facts, changes, trees, yard, front, homes, rowLeft, lit, words = {} }: Kept, colours: readonly string[]): string {
   const { door, doors, gone, added, open, panes, style } = changes;
   const numbered = /^\d{9}$/.test(code);
   const chosen = STYLE.map((k) => style[k]);
@@ -149,7 +152,7 @@ export function toLink({ code, x, y, color, facts, changes, trees, yard, front, 
   n *= CHECK;
   const text = toDigits(n);
   const own = yard && spellYard(yard);
-  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }), ...(homes && { homes: DIGITS[homes] }), ...(lit && { lit: spellLit(lit) }) });
+  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }), ...(homes && { homes: `${DIGITS[homes] ?? ''}${rowLeft ? 'l' : ''}` }), ...(lit && { lit: spellLit(lit) }) });
   return `#${text}${tail && `-${tail}`}`;
 }
 
@@ -198,8 +201,8 @@ export function fromLink(hash: string, colours: readonly string[]): Kept | null 
   const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', homes: row = '', lit: lights = '', ...words } = fromTail(text, tail);
   const yard = own ? readYard(own) : null;
   const front = /^\d{1,3}$/.test(faces) && Number(faces) < 360 ? Number(faces) : null;
-  const [homes, lit] = [readHomes(row), readLit(lights)];
+  const lit = readLit(lights);
   // the first colour is what every house had before there was a choice
   changes = { ...changes, doors: readDoors(doors), panes: readPanes(panes), style: { ...changes.style, frame: Number(/^\d{1,2}$/.test(frame) && frame) } };
-  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...(homes && { homes }), ...(lit && { lit }), ...(Object.keys(words).length > 0 && { words }) };
+  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...readHomes(row), ...(lit && { lit }), ...(Object.keys(words).length > 0 && { words }) };
 }

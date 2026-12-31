@@ -191,6 +191,8 @@ test('the house is put right, and a link brings the same house to somebody else'
   await button(page, 'Sinine uks').click();
   expect((await kept())?.changes.style).toMatchObject({ wall: 4, panes: null, door: 4, paint: 2 });
   await expect(button(page, 'Võta ära')).toHaveCount(0);
+  // it is no row house
+  await expect(page.getByText('Kodusid majas')).toBeHidden();
   // as with the windows, a touch of a bare wall puts one more there, like the one in hand
   await touch(async () => (await kept())?.changes.doors.length === 1);
   const door = (await kept())?.changes.door;
@@ -657,6 +659,18 @@ test('a link that is not ours opens the empty globe', async ({ page }) => {
 test('a sent house stays under the snow, with its sender\'s words, until it is shaken, and can be put right and sent back', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const sent = toLink({ code: '', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, words: { address: 'Männi tee 7', from: 'Mari', words: 'Tere, <b>vanaema</b>!' } }, paints);
+  // by the page, since a slow machine asks it too late from outside
+  await page.addInitScript(() => {
+    const watch = new MutationObserver(() => {
+      if (!document.querySelector('[data-shown]') || document.querySelector('main')?.dataset.state !== 'sent') return;
+      watch.disconnect();
+      setTimeout(() => {
+        window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } }));
+        document.documentElement.dataset.moved = '';
+      }, 200);
+    });
+    watch.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-shown'] });
+  });
   await open(page, 'ok', sent);
   await expect(page.getByText('Tere, <b>vanaema</b>!')).toBeVisible();
   await expect(page.getByText('Mari', { exact: true })).toBeVisible();
@@ -667,10 +681,10 @@ test('a sent house stays under the snow, with its sender\'s words, until it is s
   await page.reload();
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
   await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
-  // the hand that opens the link moves the phone: that is not yet a shake
-  const shake = () => page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } })));
-  await shake();
+  // the hand that opens the link moves the phone, as the page does here itself: that is not yet a shake
+  await expect(page.locator('html')).toHaveAttribute('data-moved');
   await expect(page.locator('main')).toHaveAttribute('data-state', 'sent');
+  const shake = () => page.evaluate(() => window.dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 18, y: 0, z: 0 } })));
   await page.waitForTimeout(1600);
   await shake();
   await expect(said(page)).toHaveText('See maja on päriselt olemas.');
@@ -979,12 +993,12 @@ test('of a sent house the register is asked when the box is opened, and nothing 
 });
 
 test('a link that says which side is in front, how many homes there are and what is lit keeps saying so when the house is put right', async ({ page }) => {
-  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270, homes: 4, lit: 'home' }, paints));
+  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270, homes: 3, lit: 'home' }, paints));
   await reveal(page);
   await button(page, 'Kohenda maja').click();
   await button(page, 'Kollane').click();
   await expect.poll(async () => (await keptIn(page))?.color).not.toBe('#a8483a');
-  expect(await keptIn(page)).toMatchObject({ front: 270, homes: 4, lit: 'home' });
+  expect(await keptIn(page)).toMatchObject({ front: 270, homes: 3, lit: 'home' });
 });
 
 test('the side by the street is in front, with the door on it, and stays so for who gets the link', async ({ page }) => {
@@ -1044,6 +1058,124 @@ test('one touch puts the offered door where it really is, and that side comes to
   await button(page, 'Jaga').click();
   await button(page, 'Kopeeri link').click();
   await expect.poll(() => counted.filter((step) => ['front', 'turned'].includes(step))).toEqual(['turned']);
+});
+
+/** The register's record of the invented house, with this use and so many homes in it. */
+const recordWith = (kaosKood: string, homes: number, floors = '2') => ({ ehitis: {
+  ...record.ehitis, ehitiseAndmed: { ...record.ehitis.ehitiseAndmed, kaosKood }, ehitisePohiandmed: { ...record.ehitis.ehitisePohiandmed, maxKorrusteArv: floors },
+  ehitiseKehand: { kehand: [{ ehitiseOsad: { ehitiseOsa: Array.from({ length: homes }, () => ({ liik: 'K' })) } }] },
+} });
+/** Touches the house here and there until it is so. */
+async function touchUntil(page: Page, until: () => Promise<boolean>): Promise<void> {
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  for (let i = 0; i < 200 && !(await until()); i++) {
+    await page.mouse.click(box.x + box.width * (0.3 + 0.5 * ((i * 0.618) % 1)), box.y + box.height * (0.45 + 0.25 * ((i * 0.755) % 1)));
+  }
+  expect(await until()).toBe(true);
+}
+
+test('a row house has a door for each home, a touch says which is one\'s own, and only that may be lit', async ({ page }) => {
+  await open(page);
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ json: recordWith('11221', 3), headers: { 'access-control-allow-origin': '*' } }));
+  await streetTo(page, 'south');
+  await home(page);
+  const kept = () => keptIn(page);
+  expect(await kept()).toMatchObject({ homes: 3, front: 180, changes: { door: { x: 0, z: 4 }, doors: [] } });
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  await expect(page.getByText('Puuduta oma kodu ust.')).toBeVisible();
+  await expect(button(page, 'Üks kodu rohkem')).toBeDisabled();
+  // another home on the same side: a touch on the gable, which is seen beside it, would bring that to the front
+  await touchUntil(page, async () => {
+    const door = (await kept())?.changes.door;
+    return door?.z === 4 && Math.abs(door.x) > 2;
+  });
+  expect(await kept()).toMatchObject({ homes: 3, front: 180, changes: { doors: [] } });
+  await button(page, 'Aknad').click();
+  await button(page, 'Ainult meie kodu').click();
+  expect((await kept())?.lit).toBe('home');
+  // whoever gets the link has the same
+  const { hash } = new URL(page.url());
+  const other = await page.context().newPage();
+  await open(other, 'ok', hash);
+  await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await keptIn(other)).toMatchObject({ homes: 3, lit: 'home' });
+  await other.close();
+  await button(page, 'Uksed').click();
+  // a door that a hand has put somewhere stays there, however many homes there are
+  const put = (await kept())?.changes.door;
+  await button(page, 'Üks kodu vähem').click();
+  expect(await kept()).toMatchObject({ homes: 2, changes: { door: put } });
+  await button(page, 'Üks kodu vähem').click();
+  // a house of one home, with nothing left of the others
+  expect(await kept()).not.toHaveProperty('homes');
+  expect(await kept()).not.toHaveProperty('lit');
+  await expect(button(page, 'Üks kodu vähem')).toBeDisabled();
+  await button(page, 'Üks kodu rohkem').click();
+  expect((await kept())?.homes).toBe(2);
+});
+
+test('an offered door stays in the middle of its home, also after a reload, and a row house said to be one home is still asked', async ({ page }) => {
+  await open(page);
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ json: recordWith('11221', 3), headers: { 'access-control-allow-origin': '*' } }));
+  await streetTo(page, 'south');
+  await home(page);
+  const doors = async () => {
+    await page.reload();
+    await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+    await putRight(page);
+    await button(page, 'Uksed').click();
+  };
+  await doors();
+  await button(page, 'Üks kodu vähem').click();
+  const { homes, changes } = await keptIn(page) ?? {};
+  expect([homes, Math.abs(changes?.door?.x ?? 0)]).toEqual([2, 3]);
+  await button(page, 'Üks kodu vähem').click();
+  await doors();
+  await expect(page.getByText('Kodusid majas')).toBeVisible();
+});
+
+test('of a sent row house the number of homes is put right, and a door that the sender had put there stays', async ({ page }) => {
+  const door = { x: 0, y: 0, z: 4, nx: 0, nz: 1 };
+  const more = { ...door, x: 2.5, kind: 1, paint: 1 };
+  const sent = (front: number, own: typeof door, doors: (typeof more)[]) =>
+    toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: { ...NO_CHANGES, door: own, doors }, front, homes: 3 }, paints);
+  const fewer = async () => {
+    await reveal(page);
+    await button(page, 'Kohenda maja').click();
+    await button(page, 'Uksed').click();
+    await button(page, 'Üks kodu vähem').click();
+  };
+  await open(page, 'ok', sent(180, door, [more]));
+  await fewer();
+  const both = await keptIn(page);
+  expect(both).toMatchObject({ homes: 2, front: 180, changes: { doors: [{ x: 2.5, z: 4 }] } });
+  expect(Math.abs((both?.changes.door?.x ?? 2.5) - 2.5)).toBeGreaterThan(1.8);
+  // nor does one in the gable leave it
+  const gable = { x: 6, y: 0, z: 0, nx: 1, nz: 0 };
+  await page.goto('about:blank');
+  await open(page, 'ok', sent(90, gable, []));
+  await fewer();
+  expect(await keptIn(page)).toMatchObject({ homes: 2, front: 90, changes: { door: { x: 6, z: 0, nx: 1 } } });
+});
+
+test('in a block one\'s own windows are told by a touch, and stay lit alone', async ({ page }) => {
+  await open(page);
+  await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ json: recordWith('11222', 12, '3'), headers: { 'access-control-allow-origin': '*' } }));
+  await home(page);
+  const kept = () => keptIn(page);
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  await expect(page.getByText('Kodusid majas')).toBeHidden();
+  await button(page, 'Aknad').click();
+  await button(page, 'Ainult meie kodu').click();
+  await expect(page.getByText('Puuduta oma kodu aknaid.')).toBeVisible();
+  await touchUntil(page, async () => Array.isArray((await kept())?.lit));
+  expect(await kept()).toMatchObject({ lit: [{}], changes: { gone: [], added: [] } });
+  await button(page, 'Kõik põlevad').click();
+  expect(await kept()).not.toHaveProperty('lit');
+  await expect(page.getByText('Puuduta akent ja see kaob.')).toBeVisible();
 });
 
 test('a touch on the offered door says that it is right, and the list of own globes knows whether it was said', async ({ page }) => {

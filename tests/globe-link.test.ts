@@ -97,7 +97,7 @@ describe('a link to a globe', () => {
   it('is read when everything in it is as long as it may be', () => {
     const many = Array.from({ length: MOST }, () => wall);
     const long = toLink({
-      ...kept, code: '199900001', trees: true, front: 359, homes: MOST_HOMES, lit: Array.from({ length: MOST_LIT }, () => wall), yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
+      ...kept, code: '199900001', trees: true, front: 359, homes: MOST_HOMES, rowLeft: true, lit: Array.from({ length: MOST_LIT }, () => wall), yard: { men: 4, dog: true, cat: true, car: true, sledge: true },
       changes: { ...NO_CHANGES, door: wall, gone: many, added: many, open: Array.from({ length: MOST_OPEN }, () => wall), doors: Array.from({ length: MOST_DOORS }, () => ({ ...wall, kind: 1, paint: 1 })), panes: Array.from({ length: MOST_PANES }, () => ({ ...wall, kind: 1 })) },
       words: { address: '🎆'.repeat(80), from: '🎆'.repeat(30), words: '🎆'.repeat(80), sign: '🎆'.repeat(80) },
     }, COLOURS);
@@ -107,12 +107,14 @@ describe('a link to a globe', () => {
 
   it('keeps the homes of a row house and what is lit, and has none when it says nothing or nonsense of them', () => {
     for (const homes of [2, 11, MOST_HOMES]) expect(there({ ...kept, homes })?.homes).toEqual(homes);
+    expect(there({ ...kept, homes: 4, rowLeft: true })).toEqual({ ...there(kept), homes: 4, rowLeft: true });
+    expect(there({ ...kept, rowLeft: true })).toEqual(there(kept));
     expect(there({ ...kept, lit: 'home' })?.lit).toBe('home');
     expect(there({ ...kept, lit: [wall, { ...wall, y: 4.2 }] })?.lit).toEqual(there({ ...kept, changes: { ...NO_CHANGES, added: [wall, { ...wall, y: 4.2 }] } })?.changes.added);
     expect(there({ ...kept, lit: [] })).toEqual(there(kept));
     const [house = ''] = toLink(kept, COLOURS).slice(1).split('-');
     // no home, one home, too many, not a digit
-    for (const text of ['0', '1', 'L', '.', '🎆']) expect(fromLink(`#${house}-${pack(house, [[13, text]])}`, COLOURS), text).toEqual(there(kept));
+    for (const text of ['0', '1', 'L', '.', '🎆', '1l', '4m']) expect(fromLink(`#${house}-${pack(house, [[13, text]])}`, COLOURS), text).toEqual(there(kept));
     for (const text of ['K', 'kk', '1234567', 'zzzzzzzz', '1234567-']) expect(fromLink(`#${house}-${pack(house, [[14, text]])}`, COLOURS), text).toEqual(there(kept));
   });
 
