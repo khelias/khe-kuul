@@ -398,6 +398,9 @@ test('a sent globe is under the snow in the other language too, and stays out of
   await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
   await expect(page.getByText('„Tere, vanaema!“')).toBeVisible();
   expect(await stands(page)).toEqual({ path: '/', hash: LETTER, lang: 'et' });
+  await page.goBack();
+  await expect(button(page, 'Make your own globe')).toBeVisible();
+  await expect(page.getByText('“Tere, vanaema!”')).toBeVisible();
 });
 
 test('the switch takes a sent globe along also before the page\'s own script is there, and into a new tab', async ({ page }) => {
