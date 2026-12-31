@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { colours, kinds, lumekuul as t, places } from '../content/copy/lumekuul.ts';
 import { OWN, type Own } from '../src/globe/company.ts';
@@ -85,6 +86,8 @@ const DATA = {
 };
 /** The waiting globe, small, in the page itself: a slow network brings the sharp one seconds later. */
 const AT_ONCE = `data:image/webp;base64,${readFileSync(new URL('ootab-kohe.webp', import.meta.url), 'base64')}`;
+/** Facebook, Messenger and others keep a picture by its address, so a picture made again has a new one. */
+const IN_CHAT = `lumi.jpg?${createHash('sha256').update(readFileSync(new URL('../static/lumi.jpg', import.meta.url))).digest('hex').slice(0, 8)}`;
 const mark = '<img src="/khe.svg" alt="" width="28" height="28">';
 
 /** A page of KHE's, not of the shop: no shop header, footer or link to it. */
@@ -105,7 +108,7 @@ export function render(): string {
 <meta property="og:locale" content="et_EE">
 <meta property="og:title" content="${esc(t.chatTitle)}">
 <meta property="og:description" content="${esc(t.chatText)}">
-<meta property="og:image" content="${HERE}lumi.jpg">
+<meta property="og:image" content="${HERE}${IN_CHAT}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">

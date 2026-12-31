@@ -80,5 +80,6 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - A page that was left open loads the newer one when it is seen again (`globe/newer.ts`).
 - The box "Mis siin on päris?" asks the register about a sent house only when it is opened. When
   khe-geo's tiles are refreshed, their date in the copy (`map`) changes with them.
-- `scripts/pictures.mjs` makes the page's pictures: run it when the globe looks different.
+- `scripts/pictures.mjs` makes the page's pictures: run it when the globe looks different or the plate of a sent one
+  says something else. Chats keep a picture by its address, so `lumi.jpg` has a part of its own hash after a `?`.
 - `bash scripts/check.sh` is the whole check; the commit gate and CI run it.

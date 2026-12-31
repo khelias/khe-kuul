@@ -1,12 +1,14 @@
 // The snow globe's pictures, all of the page itself: ootab.webp, which stands there until the globe is drawn (the globe in a
 // snowstorm with some of the room around it, its edges faded out), a small ootab-kohe.webp made of it, which is in the page
 // itself and there before it, lumi.jpg, which a chat shows for a link (the storm with a light in it, KHE's cube), and
-// jaga.jpg, for who searches (a house in it).
+// jaga.jpg, for who searches (a house in it). What lumi.jpg's plate says is kept in tests/lumi-plate.json, which a test compares
+// with the copy.
 // Run it again when the globe looks different: npm run build, then beside each other
 //   npx wrangler dev        (with "remote": true on the bucket, for a house)
 //   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|kohe|lumi|jaga]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
+import { lumekuul } from '../web/content/copy/lumekuul.ts';
 
 const [at = 'http://127.0.0.1:8787', only] = process.argv.slice(2);
 const SIDE = 1100;
@@ -82,6 +84,10 @@ async function shared(name) {
   await page.getByRole('button', { name: HOUSE, exact: true }).click();
   await page.waitForSelector('main[data-state="shown"]');
   if (name === 'lumi.jpg') {
+    // an old build has the old words, and the picture would be kept as one with the new
+    const served = await page.evaluate(async () => (await Promise.all([...document.scripts].filter((s) => s.src)
+      .map(async (s) => (await fetch(s.src)).text()))).join('\n'));
+    if (!served.includes(lumekuul.who)) throw new Error(`${at} does not say "${lumekuul.who}": npm run build first`);
     const link = await page.evaluate(() => location.href);
     await page.evaluate(() => { history.replaceState(null, '', location.href); });
     await page.goto('about:blank');
@@ -93,6 +99,7 @@ async function shared(name) {
   await page.evaluate(() => dispatchEvent(new Event('resize')));
   await page.waitForTimeout(4500);
   write(name, await page.screenshot({ type: 'jpeg', quality: 80, scale: 'css' }));
+  if (name === 'lumi.jpg') write('lumi-plate.json', `${JSON.stringify(lumekuul.who)}\n`, 'tests');
 }
 
 if (!only || only === 'ootab') await waiting();
