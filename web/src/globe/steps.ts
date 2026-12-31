@@ -1,9 +1,10 @@
 // What the snow globe's page counts: its Worker takes these names and no others.
 
-/** The page opened without a house, a house from a link, a link whose house did not come and one that is cut or not kept, a globe made (typed, one of the examples, a random one), the first
- * one made after a house from a link, the link sent, the long one sent for want of a short one, a house from a link put right and sent back, the picture saved, the
- * way on to khe.ee, and of a sent globe whose front was guessed whether that side was left in front or changed. */
-const DONE = ['opened', 'visited', 'lost', 'broken', 'typed', 'example', 'random', 'after', 'sent', 'long', 'back', 'saved', 'khe', 'front', 'turned'] as const;
+/** The page opened without a house, a house from a link, a link whose house did not come, by why (`lost`: its data did not, `flat`: the browser
+ * draws no 3D, `bare`: the map has no shape there), and one that is cut or not kept, a globe made (typed, one of the examples, a random one), the
+ * first one made after a house from a link, the link sent, the long one sent for want of a short one, a house from a link put right and sent back,
+ * the picture saved, the way on to khe.ee, and of a sent globe whose front was guessed whether that side was left in front or changed. */
+const DONE = ['opened', 'visited', 'lost', 'flat', 'bare', 'broken', 'typed', 'example', 'random', 'after', 'sent', 'long', 'back', 'saved', 'khe', 'front', 'turned'] as const;
 /** The posts of our own that people come from, each by a link of its own: kuul.khe.ee/?reddit, also before a house's `#`. */
 const POSTS = ['facebook', 'grupp', 'reddit', 'leht'] as const;
 /** From these sites without such a mark: by what others share there, or by our post if the site dropped the mark. */

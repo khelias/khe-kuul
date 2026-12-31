@@ -1865,3 +1865,19 @@ test('what is done is counted by its name alone, and a reload is not', async ({ 
   await expect(said(page)).toHaveText(/ei saa praegu kätte/);
   expect(counted).toHaveLength(12);
 });
+
+test('a link that brings no house is counted by why', async ({ page }) => {
+  const counted: string[] = [];
+  await page.route('**/api/n/*', (r) => {
+    counted.push(new URL(r.request().url()).pathname.slice('/api/n/'.length));
+    return r.fulfill({ status: 204 });
+  });
+  await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }); });
+  await open(page, 'ok', NOWHERE);
+  await expect(said(page)).toHaveText(/kuju kohta ei ole andmeid/);
+  await expect.poll(() => counted).toEqual(['bare']);
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await open(page, 'ok', LINK, true);
+  await expect(said(page)).toHaveText(/ei näita 3D-pilti/);
+  await expect.poll(() => counted).toEqual(['bare', 'flat']);
+});

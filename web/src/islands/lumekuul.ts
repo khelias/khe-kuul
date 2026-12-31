@@ -607,7 +607,7 @@ let more = MORE;
 const AGAIN_MS = 10_000;
 let unopened = false;
 /** A link brought no house to somebody who has just opened it: counted once, whatever the later tries bring. */
-function countUnopened(step: 'lost' | 'broken'): void {
+function countUnopened(step: 'lost' | 'flat' | 'bare' | 'broken'): void {
   if (unopened || shown || !fresh) return;
   unopened = true;
   count(step);
@@ -615,7 +615,7 @@ function countUnopened(step: 'lost' | 'broken'): void {
 /** What a link was to bring did not come; `there` asks, with the page as it is, whether it would now. The next load ends the tries. */
 function giveUp(trouble: string, signal: AbortSignal, there: () => Promise<boolean>): void {
   settle(trouble);
-  countUnopened('lost');
+  countUnopened(trouble === t.noWebgl ? 'flat' : trouble === t.noShape ? 'bare' : 'lost');
   const ask = async (): Promise<void> => {
     if (!missed || signal.aborted) return;
     // somebody who reads or types has the page to themselves, and the tries wait

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { handle, type KuulEnv } from '../worker/src/kuul.ts';
+import { STEPS } from '../web/src/globe/steps.ts';
 import { MOST_BYTES, MOST_LOCKED, MOST_STEPS } from '../worker/src/locked.ts';
 import { fetchTileBuildings } from '@khelias/geo/state/select';
 import { kuulDb } from './kuul-db.ts';
@@ -34,6 +35,11 @@ describe("the snow globe's Worker", () => {
     COUNTS.sql.prepare('UPDATE counts SET n = ?').run(MOST_STEPS);
     expect([await add('sent'), await add('visited')]).toEqual([429, 204]);
     expect(kept()).toMatchObject([{ step: 'sent', n: MOST_STEPS }, { step: 'visited', n: 1 }]);
+  });
+
+  it('stays under the free writes of a day at its most, two of our days in one of theirs, with the trial site', () => {
+    const most = (steps: number, texts: number) => 2 * (STEPS.length * steps + texts * 2);
+    expect(most(MOST_STEPS, MOST_LOCKED) + most(100, 100)).toBeLessThan(95_000);
   });
 
   it('keeps a locked text once, as it was given, and gives it back', async () => {
