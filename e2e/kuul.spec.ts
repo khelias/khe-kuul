@@ -887,13 +887,13 @@ test('of a sent house the register is asked when the box is opened, and nothing 
   expect(asked).toBe(2);
 });
 
-test('a link that says which side is in front keeps saying so when the house is put right', async ({ page }) => {
-  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270 }, paints));
+test('a link that says which side is in front, how many homes there are and what is lit keeps saying so when the house is put right', async ({ page }) => {
+  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 270, homes: 4, lit: 'home' }, paints));
   await reveal(page);
   await button(page, 'Kohenda maja').click();
   await button(page, 'Kollane').click();
   await expect.poll(async () => (await keptIn(page))?.color).not.toBe('#a8483a');
-  expect((await keptIn(page))?.front).toBe(270);
+  expect(await keptIn(page)).toMatchObject({ front: 270, homes: 4, lit: 'home' });
 });
 
 test('the side by the street is in front, with the door on it, and stays so for who gets the link', async ({ page }) => {

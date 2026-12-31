@@ -447,6 +447,8 @@ interface Wish {
   trees?: Kept['trees'];
   yard?: Kept['yard'];
   front?: Kept['front'];
+  homes?: Kept['homes'];
+  lit?: Kept['lit'];
   words?: Kept['words'];
   /** how it was chosen, for the count */
   way?: 'typed' | 'example' | 'random';
@@ -565,7 +567,7 @@ function show(wish: Wish, from: Whose = 'mine', signal = begin(from === 'sent' &
 }
 
 /** Puts it into the globe; gives back what went wrong, or nothing. */
-async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
+async function build({ picks, label: chosen, color: wanted, facts: told = null, changes: wished = NO_CHANGES, trees: real = true, yard, front, homes, lit, words: sent, way, typed = way === 'typed', rivals: same, again, short, offered: before, placed: put }: Wish, signal: AbortSignal, from: Whose): Promise<string> {
   const [first] = picks;
   if (!first) return t.noAddress;
   // the register has a home's record under its building; a link is asked for as it always was
@@ -654,7 +656,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const code = main.ehr && by?.ehr === main.ehr && by.etak === main.etak ? '' : number;
   // the address as it was chosen: looked up by its building it may come out as another one of the same house
   const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
-  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(faces !== undefined && { front: faces }), ...(together && { words: together }) };
+  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(faces !== undefined && { front: faces }), ...(homes && { homes }), ...(lit && { lit }), ...(together && { words: together }) };
   offered = lies ? faces : before;
   placed = put ?? wished.door !== null;
   known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };

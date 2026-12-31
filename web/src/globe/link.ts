@@ -1,7 +1,7 @@
 // A globe as the part of a link after `#`, which a browser keeps to itself: where the house is, its colour and what was
 // put right by hand, packed into a few letters and digits. After a dash comes what goes with it in words, and
 // what was thought of after the packed part had its form: the frames' colour, real trees, the yard, more doors than one,
-// windows of their own kind, the side in front (words.ts). What comes in a link is anybody's text, so all of it is checked.
+// windows of their own kind, the side in front, the homes of a row house, what is lit (words.ts). What comes in a link is anybody's text, so all of it is checked.
 import { NO_FACTS, type HouseFacts } from '@khelias/geo/house/register';
 import { NO_CHANGES, type Changes, type OnWall } from '@khelias/geo/house/shape';
 import { readYard, spellYard, USUAL_YARD, type Yard } from './company.ts';
@@ -26,6 +26,10 @@ export interface Kept {
   /** The compass bearing of the side that is in front, whole degrees: the axes of the shape may change with the next survey.
    * Without it the house stands as it did before links had one. */
   front?: number;
+  /** how many homes stand side by side; one's own is the one with the front door, so that it follows that door to another side */
+  homes?: number;
+  /** what is lit where not everything is: one's own home, or these windows */
+  lit?: 'home' | OnWall[];
   words?: Words;
 }
 
@@ -36,6 +40,9 @@ export const MOST_OPEN = 3;
 /** Doors beside the front door, and windows of their own kind, that one link holds: LONGEST in words.ts has room for no more. */
 export const MOST_DOORS = 3;
 export const MOST_PANES = 20;
+/** Homes in a row, and windows lit one by one, that one link holds. */
+export const MOST_HOMES = 20;
+export const MOST_LIT = 8;
 
 /** The state's map, L-EST97: from here, this many metres on. */
 const EAST = { from: 360_000, wide: 385_000 };
@@ -67,8 +74,8 @@ const spell = (s: OnWall): Part[] => [
   part((Math.round((Math.atan2(s.nx, s.nz) * 180) / Math.PI) + 360) % 360, 360),
 ];
 
-/** Digits that a door and a window take in the tail. */
-const WIDE = { door: 8, pane: 9 };
+/** Digits that a door, a window of its own kind and a lit one take in the tail. */
+const WIDE = { door: 8, pane: 9, lit: 8 };
 /** Spots with something of their own, each in as many digits. */
 const spellOwn = (wide: number, each: readonly (readonly Part[])[]): string => each.map((parts) => {
   let n = parts.reduceRight((rest, { value, size }) => rest * size + value, 0);
@@ -106,8 +113,21 @@ const spellPanes = (panes: Changes['panes']) => spellOwn(WIDE.pane, panes.map((w
 const readPanes = (text: string): Changes['panes'] => readOwn(text, WIDE.pane, [2 * FAR, 2 * FAR, HIGH, 360, KINDS])
   .map(([x = 0, z = 0, y = 0, turn = 0, kind = 0]) => ({ ...spotOf(x, z, y, turn), kind }));
 
+function readHomes(text: string): number | null {
+  const count = text.length === 1 ? DIGITS.indexOf(text) : -1;
+  return count >= 2 && count <= MOST_HOMES ? count : null;
+}
+/** One letter is never the spots of windows, which take eight each. */
+const OWN_HOME = 'k';
+const spellLit = (lit: NonNullable<Kept['lit']>) => (lit === 'home' ? OWN_HOME : spellOwn(WIDE.lit, lit.map(spell)));
+const readLit = (text: string): Kept['lit'] | null => {
+  if (text === OWN_HOME) return 'home';
+  const spots = readOwn(text, WIDE.lit, [2 * FAR, 2 * FAR, HIGH, 360]).map(([x = 0, z = 0, y = 0, turn = 0]) => spotOf(x, z, y, turn));
+  return spots.length > 0 ? spots : null;
+};
+
 /** `colours` keeps its order: a link holds a place in it. */
-export function toLink({ code, x, y, color, facts, changes, trees, yard, front, words = {} }: Kept, colours: readonly string[]): string {
+export function toLink({ code, x, y, color, facts, changes, trees, yard, front, homes, lit, words = {} }: Kept, colours: readonly string[]): string {
   const { door, doors, gone, added, open, panes, style } = changes;
   const numbered = /^\d{9}$/.test(code);
   const chosen = STYLE.map((k) => style[k]);
@@ -129,7 +149,7 @@ export function toLink({ code, x, y, color, facts, changes, trees, yard, front, 
   n *= CHECK;
   const text = toDigits(n);
   const own = yard && spellYard(yard);
-  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }) });
+  const tail = toTail(text, { ...words, ...(own && own !== spellYard(USUAL_YARD) && { yard: own }), ...(style.frame ? { frame: String(style.frame) } : {}), ...(trees && { trees: '1' }), doors: spellDoors(doors), panes: spellPanes(panes), ...(front !== undefined && { front: String(((Math.round(front) % 360) + 360) % 360) }), ...(homes && { homes: DIGITS[homes] }), ...(lit && { lit: spellLit(lit) }) });
   return `#${text}${tail && `-${tail}`}`;
 }
 
@@ -175,10 +195,11 @@ export function fromLink(hash: string, colours: readonly string[]): Kept | null 
     changes = { ...NO_CHANGES, door: doors ? (spots[0] ?? null) : null, gone: spots.slice(doors, doors + gone), added: spots.slice(doors + gone), open, style };
   }
   if (color === undefined || n > 0n) return null;
-  const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', ...words } = fromTail(text, tail);
+  const { frame = '', trees, yard: own, doors = '', panes = '', front: faces = '', homes: row = '', lit: lights = '', ...words } = fromTail(text, tail);
   const yard = own ? readYard(own) : null;
   const front = /^\d{1,3}$/.test(faces) && Number(faces) < 360 ? Number(faces) : null;
+  const [homes, lit] = [readHomes(row), readLit(lights)];
   // the first colour is what every house had before there was a choice
   changes = { ...changes, doors: readDoors(doors), panes: readPanes(panes), style: { ...changes.style, frame: Number(/^\d{1,2}$/.test(frame) && frame) } };
-  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...(Object.keys(words).length > 0 && { words }) };
+  return { code, x, y, color, facts, changes, ...(trees === '1' && { trees: true }), ...(yard && { yard }), ...(front !== null && { front }), ...(homes && { homes }), ...(lit && { lit }), ...(Object.keys(words).length > 0 && { words }) };
 }
