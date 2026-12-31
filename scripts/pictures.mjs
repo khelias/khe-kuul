@@ -1,18 +1,19 @@
 // The snow globe's pictures, all of the page itself: ootab.webp, which stands there until the globe is drawn (the globe in a
-// snowstorm with some of the room around it, its edges faded out), lumi.jpg, which a chat shows for a link (the storm with a
-// light in it, KHE's cube), and jaga.jpg, for who searches (a house in it).
+// snowstorm with some of the room around it, its edges faded out), a small ootab-kohe.webp made of it, which is in the page
+// itself and there before it, lumi.jpg, which a chat shows for a link (the storm with a light in it, KHE's cube), and
+// jaga.jpg, for who searches (a house in it).
 // Run it again when the globe looks different: npm run build, then beside each other
 //   npx wrangler dev        (with "remote": true on the bucket, for a house)
-//   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|lumi|jaga]
-import { writeFileSync } from 'node:fs';
+//   node scripts/pictures.mjs http://127.0.0.1:8787 [ootab|kohe|lumi|jaga]
+import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const [at = 'http://127.0.0.1:8787', only] = process.argv.slice(2);
 const SIDE = 1100;
 const HOUSE = 'Koidula muuseum';
-const write = (name, file) => {
-  writeFileSync(`web/static/${name}`, file);
-  console.log(`web/static/${name} ${String(Math.round(file.length / 1024))} kB`);
+const write = (name, file, folder = 'web/static') => {
+  writeFileSync(`${folder}/${name}`, file);
+  console.log(`${folder}/${name} ${String(Math.round(file.length / 1024))} kB`);
 };
 /** How much wider it is than the globe's box, as .still img in lumekuul.css has it. */
 const WIDER = 1.3;
@@ -58,6 +59,20 @@ const webp = await page.evaluate(async ([png, side]) => {
 write('ootab.webp', Buffer.from(webp, 'base64'));
 }
 
+/** The same picture so small that it comes with the page: the page and it fit into a server's first answer. */
+async function atOnce() {
+  const page = await browser.newPage();
+  const webp = await page.evaluate(async (whole) => {
+    const img = new Image();
+    img.src = `data:image/webp;base64,${whole}`;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 260, height: 260 });
+    canvas.getContext('2d').drawImage(img, 0, 0, 260, 260);
+    return canvas.toDataURL('image/webp', 0.45).split(',')[1];
+  }, readFileSync('web/static/ootab.webp', 'base64'));
+  write('ootab-kohe.webp', Buffer.from(webp, 'base64'), 'web/pages');
+}
+
 /** The house for who searches, or the storm that it is sent in. */
 async function shared(name) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 });
@@ -81,5 +96,6 @@ async function shared(name) {
 }
 
 if (!only || only === 'ootab') await waiting();
+if (!only || only === 'ootab' || only === 'kohe') await atOnce();
 for (const name of ['lumi', 'jaga']) if (!only || only === name) await shared(`${name}.jpg`);
 await browser.close();

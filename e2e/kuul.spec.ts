@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { expect as baseExpect, test, type Page } from '@playwright/test';
 import { paints } from '../web/content/copy/lumekuul.ts';
 import { bare, fromLink, toLink } from '../web/src/globe/link.ts';
@@ -743,6 +744,25 @@ test('a sent house comes out by itself when nobody shakes it, and at once when i
   held = Promise.resolve();
 });
 
+test('the whole globe is there with the page itself, before its sharp picture and its scripts', async ({ page, request }) => {
+  let come = () => {};
+  const coming = new Promise<void>((done) => { come = done; });
+  await page.route('**/ootab.webp', async (r) => { await coming; await r.fallback(); });
+  await page.route('**/assets/*.js', () => undefined);
+  await page.goto(`/${LINK}`, { waitUntil: 'commit' });
+  const [small, sharp] = [page.locator('.still img').first(), page.locator('.still .sharp')];
+  await expect.poll(() => small.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(small).toHaveCSS('opacity', '1');
+  await expect(sharp).toHaveCSS('opacity', '0');
+  expect(await small.boundingBox()).toEqual(await sharp.boundingBox());
+  // and gives way to it: the soft edges of both would add up
+  come();
+  await expect(sharp).toHaveCSS('opacity', '1');
+  await expect(small).toHaveCSS('opacity', '0');
+  // what a server sends before it waits for the first answer is about 14 KB
+  expect(gzipSync(await (await request.get('/')).body()).length).toBeLessThan(14_000);
+});
+
 test('a wait that is long says that the network is slow', async ({ page }) => {
   await open(page);
   await page.route('**/api/eelvaade/**', () => undefined);
@@ -1259,7 +1279,7 @@ test('the picture stands there without the globe, which says so when it cannot b
   await page.route(/\/scene-[^/]+\.js$/, (r) => r.abort());
   await open(page);
   await expect(said(page)).toHaveText(/ei avanenud/);
-  expect(await globe(page).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await globe(page).locator('.still .sharp').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test('the share sheet sends the link, and saves the globe as a picture of the screen\'s size', async ({ page }) => {

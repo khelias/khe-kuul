@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { colours, kinds, lumekuul as t, places } from '../content/copy/lumekuul.ts';
 import { OWN, type Own } from '../src/globe/company.ts';
 import { LONGEST } from '../src/globe/words.ts';
@@ -80,6 +81,8 @@ const DATA = {
   applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', image: `${HERE}jaga.jpg`,
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }, publisher: { '@type': 'Organization', name: 'KHE', url: KHE },
 };
+/** The waiting globe, small, in the page itself: a slow network brings the sharp one seconds later. */
+const AT_ONCE = `data:image/webp;base64,${readFileSync(new URL('ootab-kohe.webp', import.meta.url), 'base64')}`;
 const mark = '<img src="/khe.svg" alt="" width="28" height="28">';
 
 /** A page of KHE's, not of the shop: no shop header, footer or link to it. */
@@ -117,7 +120,7 @@ export function render(): string {
 </header>
 <h1>${esc(t.title)}</h1>
 <div class="card" data-card hidden><p class="got">${esc(t.got)}</p><p class="said" data-words></p><p class="from" data-from></p></div>
-<div class="globe" data-globe><div class="still"><img src="/ootab.webp" alt="" width="1100" height="1100"><div class="falling"><i></i><i></i><i></i></div></div></div>
+<div class="globe" data-globe><div class="still"><img src="${AT_ONCE}" alt="" width="1100" height="1100" decoding="sync"><img class="sharp" src="/ootab.webp" alt="" width="1100" height="1100"><div class="falling"><i></i><i></i><i></i></div></div></div>
 <button type="button" class="rename" data-open="sign">${esc(t.resign)}</button>
 <div class="bottom">
 <p class="status" role="status" data-status data-failed="${esc(t.failed)}"></p>

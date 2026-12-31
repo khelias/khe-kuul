@@ -9,10 +9,10 @@
   // a browser's own "share" would send it in place of the link, also while the house is on its way or does not come
   var canonical = link && document.querySelector('link[rel="canonical"]');
   if (canonical) canonical.remove();
-  // the picture comes whole, not in strips; until then the snow falls in a plain ball
+  // the sharp picture comes whole, not in strips; until then the small one in the page is seen
   root.dataset.still = '';
   document.addEventListener('load', function (e) {
-    if (e.target.matches && e.target.matches('.still img')) delete root.dataset.still;
+    if (e.target.matches && e.target.matches('.still .sharp')) delete root.dataset.still;
   }, true);
   // while a new version goes out its page can be somewhere before its scripts are: a few times it is loaded again by itself
   function again() {
