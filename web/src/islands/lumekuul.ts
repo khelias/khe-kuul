@@ -202,7 +202,7 @@ const stage = files.then((scene) => {
 stage.catch(() => { tell(t.failed); });
 
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
-const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, inRow });
+const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, sure: placed, inRow });
 const nameOnShelf = ({ code, x, y, hand }: Kept) => hand ?? (code || `${String(x)} ${String(y)}`);
 /** What the address bar has for a house. What came by a short link is passed on by it for as long as it is what came. */
 const linkOf = (house: Kept) => (whose === 'sent' && cameBy ? `#${cameBy}` : toLink(house, paints));
@@ -423,8 +423,12 @@ function begin(sent = false, words: Words | null = null, locked = false): AbortS
 /** Comes to rest, with what went wrong or nothing. */
 function settle(trouble: string): void {
   clearTimeout(late);
-  // "Back" to a globe that does not come now: it stays there to be tried again, and the one that is still here goes over it
-  if (trouble && shown && history.state !== null && location.hash !== linkOf(shown)) history.pushState(standing(), '', linkOf(shown));
+  // "Back" to a globe that does not come now: it stays there to be tried once more, and the one that is still here goes over it
+  const there = history.state as { tried?: boolean } | null;
+  if (trouble === t.busy && shown && there && !there.tried && location.hash !== linkOf(shown)) {
+    history.replaceState({ ...there, tried: true }, '');
+    history.pushState(standing(), '', linkOf(shown));
+  }
   // the address bar may still hold a link that did not open
   keep({});
   if (held && !trouble) {
@@ -831,9 +835,11 @@ function open(): boolean {
   clearTimeout(writing);
   // a sheet tells later that it was closed, and the address bar has the new link by then
   signed = false;
-  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean; inRow?: boolean } | null;
+  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean; sure?: boolean; inRow?: boolean } | null;
   const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
-  const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered, placed: before?.placed, inRow: before?.inRow };
+  const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered,
+    // of a sent house an older page said that its door is placed when the sender had only been offered it
+    placed: from === 'sent' ? before?.sure : before?.placed, inRow: before?.inRow };
   const wished = ({ code, x, y, trees = false, ...rest }: Kept): Wish => ({ picks: [pickAt('', code, x, y)], ...rest, trees, ...how });
   if (kept) show(wished(kept), from);
   else void openShort(short, from, how.sealed, wished);
@@ -877,7 +883,7 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('popstate', () => {
   // the same link may be a sent globe and the one that somebody made theirs, and then no other event tells of the step
   const { mine = false } = (history.state ?? {}) as { mine?: boolean };
-  if (shown && location.hash === linkOf(shown) && mine !== (whose !== 'sent')) open();
+  if (shown && location.hash === linkOf(shown) && (state === 'busy' || mine !== (whose !== 'sent'))) open();
 });
 /** The link in the address bar is not a whole one of ours. */
 function refuse(): void {

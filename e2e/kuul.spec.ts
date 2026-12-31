@@ -595,6 +595,23 @@ test('a sent globe is not lost by looking at how it is put right, and "Back" bri
   expect(await hashOf(page)).toBe(own);
   await page.unroute('**/api/eelvaade/**', down);
   await page.goBack();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  await expect(mari).toBeVisible();
+  // one that never comes does not hold "Back" for good
+  await page.goForward();
+  await expect(button(page, 'Jaga')).toBeVisible();
+  await page.route('**/api/eelvaade/**', down);
+  const steps = await page.evaluate(() => history.length);
+  for (let i = 0; i < 2; i++) {
+    await page.goBack();
+    await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+    await expect.poll(() => hashOf(page)).toBe(own);
+    await page.evaluate(() => { document.querySelector('[data-status]')?.replaceChildren(); });
+  }
+  expect(await page.evaluate(() => history.length)).toBe(steps);
+  await page.unroute('**/api/eelvaade/**', down);
+  await page.evaluate((hash) => { location.hash = hash; }, LETTER);
+  await reveal(page);
   await expect(mari).toBeVisible();
   expect(await hashOf(page)).toBe(LETTER);
 });
@@ -610,9 +627,18 @@ test('"Back" brings a sent globe also when its link is the same as that of what 
   await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
   await page.goForward();
   await expect(button(page, 'Teine maja')).toBeVisible();
+  // also when it is gone on from before it came
+  await page.route('**/api/maja/*', async (r) => { await new Promise((done) => { setTimeout(done, 1000); }); await r.fallback(); });
+  await page.goBack();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'busy');
+  await page.goForward();
+  await expect(button(page, 'Teine maja')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(button(page, 'Teine maja')).toBeVisible();
+  expect(await page.evaluate(() => (history.state as { mine: boolean }).mine)).toBe(true);
 });
 
-test('a touch on the door of a sent house says that it is right, and that is still known when the panel is opened again', async ({ page }) => {
+test('a touch on the door of a sent house says that it is right, and that is still known when the panel is opened again @phone', async ({ page }) => {
   await open(page, 'ok', LINK);
   await reveal(page);
   await putRight(page);
@@ -625,9 +651,17 @@ test('a touch on the door of a sent house says that it is right, and that is sti
   const known = page.getByText('Puuduta seina ja sinna tuleb uus uks.');
   await expect(known).toBeVisible();
   await button(page, 'Valmis').click();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
   await putRight(page);
   await button(page, 'Uksed').click();
   await expect(known).toBeVisible();
+  // the version before said so of every sent door
+  await page.evaluate(() => { history.replaceState({ ...(history.state as object), placed: true, sure: undefined }, ''); });
+  await page.reload();
+  await expect(button(page, 'Pane oma maja lumekuuli')).toBeVisible();
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  await expect(first).toBeVisible();
 });
 
 test('what is written after the link was copied takes back that it is', async ({ page }) => {
