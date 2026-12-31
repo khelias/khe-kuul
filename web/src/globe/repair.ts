@@ -5,7 +5,7 @@ import { MOST, MOST_DOORS, MOST_OPEN } from './link.ts';
 
 const at = ({ x, y, z, nx, nz }: OnWall): OnWall => ({ x, y, z, nx, nz });
 /** The same as a link gives it back, so that the door stands in one place for who puts it there and who opens the link. */
-const kept = (door: OnWall): OnWall => {
+export const kept = (door: OnWall): OnWall => {
   const dm = (v: number) => Math.round(v * 10) / 10;
   return { ...at(door), x: dm(door.x), z: dm(door.z) };
 };
@@ -68,9 +68,9 @@ export function addDoor({ walls, doors }: Doors & Pick<Fittings, 'walls'>, chang
 }
 
 /** The changes with the front door kept where the house has put it by itself, when there are others beside it: in the link
- * it would come out elsewhere, and move when they do. */
-export function pinned({ doors: [door] }: Doors, changes: Changes): Changes {
-  return door && !changes.door && changes.doors.length > 0 ? { ...changes, door: kept(door) } : changes;
+ * it would come out elsewhere, and move when they do. So it is too on a house whose front side is known. */
+export function pinned({ doors: [door] }: Doors, changes: Changes, front?: number): Changes {
+  return door && !changes.door && (changes.doors.length > 0 || front !== undefined) ? { ...changes, door: kept(door) } : changes;
 }
 
 /** The house without one of its doors. The next one takes the front door's place, as it is; null for the last one. */
@@ -85,23 +85,26 @@ export function removeDoor({ doors }: Doors, changes: Changes, which: number): C
 
 /** Takes the walls from under the lower roof there, or puts them back; null where there is no lower roof. The front door
  * comes in under it, beside any other door there, when it was on those walls or looks the same way: a terrace behind the
- * house does not take it. */
-export function toggleOpen({ low, doors: [now] }: Doors & { low: readonly LowPart[] }, changes: Changes, spot: Pick<OnWall, 'x' | 'z'>): Changes | null {
+ * house does not take it. A door that was only `guessed` moves like one that nobody has put anywhere. */
+export function toggleOpen({ low, doors: [now] }: Doors & { low: readonly LowPart[] }, changes: Changes, spot: Pick<OnWall, 'x' | 'z'>, guessed: OnWall | null = null): Changes | null {
   const part = partAt(low, spot);
   if (!part) return null;
   const open = changes.open ?? [];
   const others = open.filter((o) => partAt(low, o) !== part);
   // a door that was put somewhere else stays there
-  const own = changes.door && !hasDoor(part, changes.door) ? changes.door : null;
-  if (others.length < open.length) return { ...changes, open: others, door: own };
-  if (open.length >= MOST_OPEN) return null;
-  const middle = doorUnder(part);
+  const put = changes.door && !(guessed && near(changes.door, guessed)) ? changes.door : null;
+  const own = put && !hasDoor(part, put) ? put : null;
   // a link knows a place to a decimetre
   const apart = DOOR_STEP + 0.1;
+  // where another door has come meanwhile, the house looks for a place itself
+  const back = guessed && !changes.doors.some((d) => same(d, guessed, apart - 0.05, 1)) ? kept(guessed) : null;
+  if (others.length < open.length) return { ...changes, open: others, door: own ?? back };
+  if (open.length >= MOST_OPEN) return null;
+  const middle = doorUnder(part);
   const places = middle ? [0, 1, -1, 2, -2].map((n): OnWall => ({ ...middle, x: middle.x + middle.nz * n * apart, z: middle.z - middle.nx * n * apart })) : [];
   const under = places.find((p) => hasDoor(part, p) && !changes.doors.some((d) => same(d, p, apart - 0.05, 1)));
   const moves = under && (!now || hasDoor(part, now) || now.nx * under.nx + now.nz * under.nz > 0.7);
-  return { ...changes, open: [...open, { x: part.x, z: part.z }], door: own ?? (moves ? under : null) };
+  return { ...changes, open: [...open, { x: part.x, z: part.z }], door: own ?? (moves ? under : null) ?? back };
 }
 
 /** Takes the touched window away, or puts one on the bare wall; null where none fits. */

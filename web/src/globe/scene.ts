@@ -10,12 +10,14 @@ import { makeKit, type Kit } from './kit.ts';
 import type { Keep } from '@khelias/geo/house/parts';
 import { picture } from '@khelias/geo/house/picture';
 import { lowParts, openBySize, openUp, partAt, type Areas, type LowPart, type Opened } from '@khelias/geo/house/canopy';
+import { bearingOf, frontOf, sideOfWall, type Side } from '@khelias/geo/house/front';
 import { mended } from '@khelias/geo/house/roof';
 import { newYear } from './newyear.ts';
-import { GROUND, VIEW, clear, doorSpot, freeSpot, outOfTrees, glassRadius, placeBuildings, sideOf, treesFor, usualDoor, type Door, type PlacedBuilding, type Taken, type TreeSpot } from './place.ts';
+import { GROUND, VIEW, clear, doorSpot, freeSpot, outOfTrees, glassRadius, placeBuildings, treesFor, turnOf, usualDoor, type Door, type PlacedBuilding, type Taken, type TreeSpot } from './place.ts';
 import type { HouseFacts } from '@khelias/geo/house/register';
+import type { Around } from '@khelias/geo/state/around';
 import type { Changes, Fittings, OnWall } from '@khelias/geo/house/shape';
-import { toggleOpen } from './repair.ts';
+import { kept, pinned, toggleOpen } from './repair.ts';
 import { buildRoom } from './room.ts';
 import { startSmoke, startSnow } from './snow.ts';
 import type { Chosen } from './styles.ts';
@@ -35,6 +37,10 @@ export interface Shown {
   /** the trees that really stand there; without them it gets invented ones */
   trees?: readonly Grown[] | null;
   yard?: Yard;
+  /** the compass bearing of the side in front, for a house whose link knows it */
+  front?: number;
+  /** what lies round a house chosen here, by which its front door's side is guessed, and its short address */
+  guess?: { around: Around; address: string } | null;
   /** it came in a link: at the turn of the year it has fireworks */
   gift: boolean;
 }
@@ -49,6 +55,13 @@ interface Layer {
 /** A spot on the chosen house, in its own metres: on a wall, or else on a roof, a step or a post. */
 export type Touch = OnWall & { wall: boolean };
 
+/** How the house stands, as its link keeps it. */
+export interface Standing {
+  changes: Changes;
+  /** the compass bearing of the side in front, where it is known */
+  front: number | undefined;
+}
+
 export interface Stage {
   /** Snow so thick that nothing is seen through it, with `label` on the plate. It goes on until `clear`; the globe begins in it. */
   storm(label: string): void;
@@ -57,7 +70,7 @@ export interface Stage {
   /** A light in the storm says that the house is there. */
   ready(): void;
   /** Puts another house into the globe once the storm hides it, and tells how it stands there. Nothing changes if `signal` is aborted meanwhile. */
-  show(shown: Shown, signal: AbortSignal): Promise<Changes>;
+  show(shown: Shown, signal: AbortSignal): Promise<Standing>;
   /** Writes another address on the plate. */
   name(label: string): void;
   /** Whirls the snow. strength 0..1; x and y say which way the hand moved, -1..1 */
@@ -85,8 +98,10 @@ export interface Stage {
   men(): number;
   /** What the chosen house's walls, windows and door are. */
   style(): Chosen | null;
-  /** Builds the same house again as it was put right. */
-  change(changes: Changes): void;
+  /** Where the front door was guessed to be, for a house chosen here. */
+  guessed(): OnWall | null;
+  /** Builds the same house again as it was put right. A front door that comes to another side turns that side to the front. */
+  change(changes: Changes): Standing;
   /** Draws a line round one of its doors, 0 the front door, until told otherwise; never in a picture. */
   mark(door: number | null): void;
   paint(color: string): void;
@@ -107,6 +122,8 @@ const LIGHTS_S = 2.6;
 /** The hand's swing: its length, how often it goes there and back, and how far, in glass radii and radians. */
 const SWING = { s: 1.25, times: 3, wide: 0.075, high: 0.1, roll: 0.13 };
 const NEAR = 1.65;
+/** How briskly another side of the house comes to the front, 1/s: it is there in about a second. */
+const TURN = 5.5;
 /** Seconds from the drift's first crack until the house stands clear. */
 const CLEARS_S = 3.4;
 const SKY = { from: 2.2, full: 5.2, fade: 18, end: 24 };
@@ -178,7 +195,10 @@ export function openStage(host: HTMLElement): Stage | null {
   // always there, so that the shaders stay the same: the lamp by the path and the one over the door
   const lampLight = new THREE.PointLight('#ffab55', 0, 0, 2);
   const doorLight = new THREE.PointLight('#ffa04a', 0, 0, 2);
-  globe.add(lampLight, doorLight);
+  // the ground with all that stands on it: it turns on the base when another side comes to the front
+  const table = new THREE.Group();
+  globe.add(table);
+  table.add(lampLight, doorLight);
 
   /** the parts that were taken out, kept until the next frame is drawn, so that the shaders they share live on */
   let old: { dispose(): void }[] = [];
@@ -207,10 +227,10 @@ export function openStage(host: HTMLElement): Stage | null {
   /** what there was no room for in the yard */
   let unseen: (Own | 'men')[] = [];
   let standing = 0;
-  let now: (Shown & { radius: number; placed: PlacedBuilding[]; low: LowPart[]; opened: Opened }) | null = null;
+  let now: (Shown & { radius: number; placed: PlacedBuilding[]; low: LowPart[]; opened: Opened; turn: number; guessed: OnWall | null }) | null = null;
 
   const layLand = (radius: number): Layer => {
-    land = layer(globe, land);
+    land = layer(table, land);
     land.group.scale.setScalar(1 / radius);
     // its ground a little under the glass's middle
     land.group.position.y = -GROUND;
@@ -218,7 +238,7 @@ export function openStage(host: HTMLElement): Stage | null {
   };
   /** Ground and trees, the same every time for `name`. */
   const grow = (placed: readonly PlacedBuilding[], radius: number, name: string, door: Door | null, grown: readonly Grown[] | null = null): { yard: Layer; trees: readonly TreeSpot[] } => {
-    yard = layer(land?.group ?? globe, yard);
+    yard = layer(land?.group ?? table, yard);
     const trees = treesFor(placed, radius, door, grown);
     yard.group.add(buildGround(placed, trees, radius, name, radius < YARD ? door : null, yard.keep));
     plantTrees(yard.group, trees, yard.keep);
@@ -310,22 +330,50 @@ export function openStage(host: HTMLElement): Stage | null {
     return parked;
   };
 
-  const build = ({ areas = null, ...shown }: Shown): Changes => {
-    marked = null;
-    const main = mended(shown.main);
-    const radius = glassRadius(main);
-    const low = lowParts(main);
-    const part = areas && !shown.changes.open ? openBySize(low, areas) : null;
-    const changes = (part && toggleOpen({ low, doors: [usualDoor(main)] }, shown.changes, part)) ?? shown.changes;
-    const opened = openUp(main, openOf(low, changes), low);
-    now = { ...shown, changes, main, radius, low, opened, placed: placeBuildings(main, shown.all, radius, sideOf(opened.building, changes.door)) };
-    const ground = layLand(radius);
+  /** The land with the neighbours, the house and its yard, the side of `now.turn` in front. */
+  const buildAll = () => {
+    if (!now) return;
+    now.placed = placeBuildings(now.main, now.all, now.radius, now.turn);
+    const ground = layLand(now.radius);
     for (const p of now.placed.slice(1)) ground.group.add(buildNeighbour(p, ground.kit));
     buildHome();
     buildYard();
     drift = house?.smoke ? startSmoke(ground.group, spot, house.smoke, ground.keep) : null;
+  };
+  const doorSide = (): Side | null => {
+    const door = house?.fittings.doors[0];
+    return door ? sideOfWall(door) : null;
+  };
+  /** The side with the front door becomes the known front, and is turned there; false when it is there already. */
+  const bringFront = (side: Side): boolean => {
+    if (!now || !house) return false;
+    now.front = Math.round(bearingOf(now.main, side)) % 360;
+    // from another side the house would look for its place anew
+    now.changes = pinned(house.fittings, now.changes, now.front);
+    if (now.turn === side * 90) return false;
+    now.turn = side * 90;
+    buildAll();
+    return true;
+  };
+
+  const build = ({ areas = null, ...shown }: Shown): Standing => {
+    marked = null;
+    const main = mended(shown.main);
+    const radius = glassRadius(main);
+    const low = lowParts(main);
+    const guess = shown.guess ? frontOf(main, shown.guess.around, shown.guess.address) : null;
+    const guessed = guess && kept(guess.door);
+    const asked = guessed ? { ...shown.changes, door: guessed } : shown.changes;
+    const part = areas && !asked.open ? openBySize(low, areas) : null;
+    const changes = (part && toggleOpen({ low, doors: [guess?.door ?? usualDoor(main)] }, asked, part, guessed)) ?? asked;
+    const opened = openUp(main, openOf(low, changes), low);
+    const front = guess?.bearing ?? shown.front;
+    now = { ...shown, changes, main, radius, low, opened, placed: [], turn: turnOf(opened.building, changes.door, front), guessed, ...(front !== undefined && { front }) };
+    buildAll();
+    const side = guess && doorSide();
+    if (side !== null) bringFront(side);
     // what was not chosen is told too: a link that says nothing of the frames is one from before they had a colour
-    return { ...changes, style: { ...changes.style, frame: house?.style.frame ?? null } };
+    return { changes: { ...now.changes, style: { ...now.changes.style, frame: house?.style.frame ?? null } }, front: now.front };
   };
 
   const clearing = (label: string) => {
@@ -345,6 +393,20 @@ export function openStage(host: HTMLElement): Stage | null {
   };
   // the globe is turned, not the viewer, so the light plays over the house
   const hand = watchHand(canvas, -VIEW, !reduced, wake);
+  /** what turns by itself, radians: the globe back from where the hand has left it, and the ground on its base */
+  const back = { at: 0, to: 0, v: 0 };
+  const round = { at: 0, to: 0, v: 0 };
+  const yaw = () => hand.yaw + back.at;
+  /** The house was built anew with another side in front: it is still seen as it stood, `turn` degrees, and comes round from there. */
+  const turnFrom = (turn: number) => {
+    if (!now) return;
+    const least = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+    back.to = back.at - least(yaw() + VIEW);
+    round.at = least(round.at + ((now.turn - turn) * Math.PI) / 180);
+    if (reduced) for (const o of [back, round]) Object.assign(o, { at: o.to, v: 0 });
+    // the trees find new places under it
+    else snow.shake(0.5, Math.sign(round.at), 0.6, yaw());
+  };
   /** The room fills the page, the globe the part of it that the words leave free: its middle and its smaller side. */
   const free = { x: 0, y: 0, side: 390 };
   const seen = { ...free };
@@ -427,18 +489,28 @@ export function openStage(host: HTMLElement): Stage | null {
     const held = Math.sin((Math.PI * swinging) / SWING.s) ** 0.8;
     const beat = Math.PI * 2 * SWING.times * (swinging / SWING.s);
     if (swinging < SWING.s * 0.8 && beat > (stirred + 0.5) * Math.PI) {
-      snow.shake(0.5, stirred % 2 === 0 ? 1 : -1, 1, hand.yaw);
+      snow.shake(0.5, stirred % 2 === 0 ? 1 : -1, 1, yaw());
       stirred++;
     }
     const moved = drifting || swinging < SWING.s;
     const aside = moved ? pushed.x + held * SWING.wide * Math.sin(beat) : 0;
     const roll = moved ? -pushed.x * 1.1 - held * SWING.roll * Math.sin(beat - 0.5) : 0;
-    const turning = hand.step(dt);
-    if (!(Math.abs(hand.yaw - cast.yaw) + Math.abs(roll - cast.roll) < 0.003)) {
-      renderer.shadowMap.needsUpdate = true;
-      Object.assign(cast, { yaw: hand.yaw, roll });
+    // springs that do not swing over; a second turn goes on from the speed of the first
+    let spun = false;
+    for (const o of [back, round]) {
+      if (o.at === o.to && o.v === 0) continue;
+      spun = true;
+      o.v += (-TURN * TURN * (o.at - o.to) - 2 * TURN * o.v) * dt;
+      o.at += o.v * dt;
+      if (Math.abs(o.at - o.to) + Math.abs(o.v) < 0.002) Object.assign(o, { at: o.to, v: 0 });
     }
-    globe.rotation.set(0, hand.yaw, roll);
+    table.rotation.y = round.at;
+    const turning = hand.step(dt) || spun;
+    if (!(Math.abs(yaw() + round.at - cast.yaw) + Math.abs(roll - cast.roll) < 0.003)) {
+      renderer.shadowMap.needsUpdate = true;
+      Object.assign(cast, { yaw: yaw() + round.at, roll });
+    }
+    globe.rotation.set(0, yaw(), roll);
     // leaning it stands on its base's edge. The glass has to stay at the middle, so the sill and the eye move instead
     const tilt = Math.abs(roll);
     const lift = -FLOOR * (Math.cos(tilt) - 1) + 1.02 * Math.sin(tilt) + (moved ? Math.max(0, pushed.y) + held * SWING.high : 0);
@@ -533,7 +605,7 @@ export function openStage(host: HTMLElement): Stage | null {
       write(label, false);
       cloud.wanted = 1;
       warm.wanted = 0;
-      snow.shake(0.8, -0.4, 1, hand.yaw);
+      snow.shake(0.8, -0.4, 1, yaw());
       wake();
     },
     clear(label) {
@@ -542,7 +614,7 @@ export function openStage(host: HTMLElement): Stage | null {
         renderer.shadowMap.needsUpdate = true;
       }
       if (cloud.thick > 0.9) snow.burst();
-      else snow.shake(0.5, 0.4, 1, hand.yaw);
+      else snow.shake(0.5, 0.4, 1, yaw());
       cloud.wanted = 0;
       // without the burst its chimney would be seen to climb out of the drift
       warm.wanted = house && !reduced ? 1 : 0;
@@ -555,14 +627,14 @@ export function openStage(host: HTMLElement): Stage | null {
     },
     async show(shown, signal) {
       if (cloud.thick < 1) await new Promise<void>((done) => { waiting.push(done); });
-      if (signal.aborted) return shown.changes;
-      const changes = build(shown);
+      if (signal.aborted) return { changes: shown.changes, front: shown.front };
+      const stands = build(shown);
       named = shown.label;
       festive = shown.gift && newYear(new Date()) !== null;
       evening = glow = 0;
       renderer.shadowMap.needsUpdate = true;
       wake();
-      return changes;
+      return stands;
     },
     name(label) {
       named = label;
@@ -570,12 +642,12 @@ export function openStage(host: HTMLElement): Stage | null {
     },
     shake(strength, x, y) {
       const s = Math.min(1, Math.max(0, strength));
-      snow.shake(s, x, y, hand.yaw);
+      snow.shake(s, x, y, yaw());
       if (!reduced && s > HARD) evening = 0;
       wake();
     },
     swing() {
-      if (reduced) snow.shake(1, 0, 1, hand.yaw);
+      if (reduced) snow.shake(1, 0, 1, yaw());
       else {
         swinging = stirred = 0;
         evening = 0;
@@ -621,17 +693,23 @@ export function openStage(host: HTMLElement): Stage | null {
     lacking: () => unseen,
     men: () => standing,
     style: () => house?.style ?? null,
+    guessed: () => now?.guessed ?? null,
     change(changes) {
-      if (!now) return;
+      if (!now) return { changes, front: undefined };
+      const [side, turn] = [doorSide(), now.turn];
       const doors = () => [house?.door, ...(house?.door?.others ?? [])].map((d) => d && [d.x, d.z, d.nx, d.nz].map((v) => v.toFixed(2)).join(' ')).join();
       const was = doors();
       if (changes.open !== now.changes.open) now.opened = openUp(now.main, openOf(now.low, changes), now.low);
       now.changes = changes;
       buildHome();
+      const to = doorSide();
+      // also where the door that a link knew has no room any more, and the house has found it another side
+      if (to !== null && (to !== side || (now.front !== undefined && to * 90 !== now.turn)) && bringFront(to)) turnFrom(turn);
       // the path leads to the front door, and nothing stands before the others, wherever the change has put them
-      if (doors() !== was) buildYard();
+      else if (doors() !== was) buildYard();
       renderer.shadowMap.needsUpdate = true;
       wake();
+      return { changes: pinned(house?.fittings ?? { doors: [] }, now.changes, now.front), front: now.front };
     },
     mark(door) {
       if (door === marked) return;
@@ -649,14 +727,16 @@ export function openStage(host: HTMLElement): Stage | null {
       if (!now || lost()) return Promise.resolve(null);
       const was = { size: { ...size }, seen: { ...seen } };
       // the evening at its best: snow in the air, the lights on, nothing to press on the plate
-      snow.shake(0.8, 0.4, 1, hand.yaw);
+      snow.shake(0.8, 0.4, 1, yaw());
       for (let i = 0; i < 55; i++) snow.step(0.04);
       house?.light(1);
       house?.mark(null);
       glass.flurry(0, 0, 0, 0);
       glass.sky(1, festive ? STILL_S : time, festive);
       write(named, false);
-      globe.rotation.set(0, hand.yaw, 0);
+      // as it will stand, also while it is still coming round
+      globe.rotation.set(0, hand.yaw + back.to, 0);
+      table.rotation.y = round.to;
       sill.position.set(0, 0, 0);
       renderer.shadowMap.needsUpdate = true;
       const draw = (to: typeof size, place: typeof seen, zoomed: number, sharp: number) => {

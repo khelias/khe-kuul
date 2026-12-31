@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { paints } from '../web/content/copy/lumekuul.ts';
 import { fromLink } from '../web/src/globe/link.ts';
 import { house, withLowRoof } from '@khelias/geo/house/fixture';
+import { turnOf } from '../web/src/globe/place.ts';
 import { drawn } from './globe-drawn.ts';
 
 /** Links as the page of 2026-12-30 wrote them, for the made-up houses of @khelias/geo house/fixture. */
@@ -18,6 +19,9 @@ const LINKS = {
   'windows of kind 2': '#Dn7VI17dc6uxNUP',
   'windows of kind 3': '#IOA0ABkrmLVuApF',
   'windows of kind 4': '#MzCV2MO5wa6qyA5',
+  'the north side in front, with its door': '#YPeWb6r4QdMFH68hfIpTOl97-1LfoYLhSp',
+  'the gable in front, with its door': '#HCpLwVIFcabvOBzVXJbUCpub-5ZUeogPzs4',
+  'the west in front, its door on a wall that is gone': '#HCpLwVTJSJRfY6Kst1vfw5oH-N0Yaq6d4GnJ',
   'a second door': '#6WGf1zEDTQhxUB2mhs-El5iliuq2HYiNR8xnkntkO0wDgp0ervNImL1LQwS3w',
 };
 
@@ -28,5 +32,15 @@ describe('a link that people have sent', () => {
     const kept = fromLink(link, paints);
     if (!kept) throw new Error('not a link');
     expect(drawn(kept, name.includes('low roof') ? withLowRoof() : house())).toMatchSnapshot();
+  });
+
+  it('keeps the same side in front when a new survey has measured the house along its other axis', () => {
+    const kept = fromLink(LINKS['the north side in front, with its door'], paints);
+    if (!kept) throw new Error('not a link');
+    const across = (v: readonly number[]) => v.map((_, i) => [-(v[i + 2] ?? 0), v[i] ?? 0, v[i - 2] ?? 0][i % 3] ?? 0);
+    const again = house({ northDeg: 90, size: [8, 6.2, 12], walls: across(house().walls), roofs: across(house().roofs) });
+    // north is where its x grows now
+    expect(turnOf(again, kept.changes.door, kept.front)).toBe(90);
+    expect(drawn(kept, again).door).toBe('4 0 1 0 1.1');
   });
 });

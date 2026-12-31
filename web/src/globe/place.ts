@@ -1,7 +1,8 @@
 import type { TileBuilding } from '@khelias/geo/state/types';
 import type { Grown } from './trees.ts';
 import { seeded } from '@khelias/geo/house/random';
-import { before, frontDoor, wallsOf, type OnWall } from '@khelias/geo/house/shape';
+import { sideAt, sideOfWall } from '@khelias/geo/house/front';
+import { before, doorAt, frontDoor, wallsOf, type OnWall } from '@khelias/geo/house/shape';
 
 /** How far below the glass's middle the ground lies, as a share of its radius. */
 export const GROUND = 0.36;
@@ -75,6 +76,14 @@ export function sideOf(main: TileBuilding, chosen: OnWall | null = null): number
     return door ? door.nx * x + door.nz * z : 0;
   };
   return seen(quarter) < 0 && seen(quarter + 180) > 0 ? quarter + 180 : quarter;
+}
+
+/** The same for a house whose front side is known, by its compass bearing: the side with the front door, or the one that
+ * looks that way once the door has no room there any more. A house without it stands as houses always did. */
+export function turnOf(main: TileBuilding, chosen: OnWall | null, front: number | undefined): number {
+  if (front === undefined) return sideOf(main, chosen);
+  const door = chosen && doorAt(wallsOf(main), chosen);
+  return (door ? sideOfWall(door) : sideAt(main, front)) * 90;
 }
 
 /** Its front door as long as nobody has said where it is. */

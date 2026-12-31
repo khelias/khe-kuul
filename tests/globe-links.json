@@ -280,5 +280,33 @@
     "address": "Koidula muuseum"
    }
   }
+ },
+ {
+  "version": "0791e98",
+  "name": "front",
+  "link": "#mumm6wtgBQKxCUCFmc-N0Yaq6WHorH",
+  "opens": {
+   "code": "104042496",
+   "x": 658560,
+   "y": 6472997,
+   "color": "#efe9dc",
+   "facts": null,
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [],
+    "style": {
+     "wall": 3,
+     "panes": 0,
+     "door": 0,
+     "paint": 3,
+     "frame": 0
+    }
+   },
+   "front": 217
+  }
  }
 ]

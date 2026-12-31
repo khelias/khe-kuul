@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clear, freeSpot, glassRadius, placeBuildings, treesFor } from '../web/src/globe/place.ts';
+import { clear, freeSpot, glassRadius, placeBuildings, sideOf, treesFor, turnOf } from '../web/src/globe/place.ts';
 import type { TileBuilding } from '@khelias/geo/state/types';
 import { house } from '@khelias/geo/house/fixture';
 
@@ -32,6 +32,23 @@ describe('the place under the glass', () => {
 
   it('leaves out a neighbour that would touch the glass, and the building itself', () => {
     expect(placeBuildings(house(), [house(), small({ x: 500265.5 })], 17)).toHaveLength(1);
+  });
+});
+
+describe('the side in front', () => {
+  const back = { x: 0, y: 0, z: -4, nx: 0, nz: -1 };
+  const gable = { x: 6, y: 0, z: 1, nx: 1, nz: 0 };
+
+  it('is the front door\'s, a short one too, once a link says which one it is', () => {
+    expect(turnOf(house(), gable, 90)).toBe(90);
+    expect(turnOf(house(), back, 0)).toBe(180);
+    // the door goes before the bearing
+    expect(turnOf(house(), back, 90)).toBe(180);
+    expect(turnOf(house({ northDeg: 30 }), null, 240)).toBe(270);
+  });
+
+  it('is as it was for a link from before there was one', () => {
+    for (const door of [null, gable, back]) expect(turnOf(house(), door, undefined)).toBe(sideOf(house(), door));
   });
 });
 

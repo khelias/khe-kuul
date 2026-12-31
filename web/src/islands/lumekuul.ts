@@ -9,17 +9,18 @@ import type { Letter } from '../globe/letter.ts';
 import { bare, fromLink, MOST_DOORS, toLink, type Kept } from '../globe/link.ts';
 import { shakenByApp, watchPhone } from '../globe/motion.ts';
 import { newYear } from '../globe/newyear.ts';
-import { glassRadius, sideOf } from '../globe/place.ts';
+import { glassRadius, turnOf } from '../globe/place.ts';
 import { forget, globes, remember } from '../globe/shelf.ts';
 import { isShort, lengthen, shorten } from '../globe/short.ts';
 import { fetchMap, readTrees } from '../globe/trees.ts';
 import type { Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
-import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, pinned, removeDoor, toggleOpen, toggleWindow } from '../globe/repair.ts';
+import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '../globe/repair.ts';
 import type { Stage, Touch } from '../globe/scene.ts';
 import { seeded } from '@khelias/geo/house/random';
 import { readAreas, readFacts, readRecord, type HouseFacts } from '@khelias/geo/house/register';
 import { NO_CHANGES, type Changes, type Fittings, type MoreDoor } from '@khelias/geo/house/shape';
+import { askAround } from '@khelias/geo/state/around';
 import { extractFacts, fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
 import { isResidential, searchAddresses } from '@khelias/geo/state/inads';
 import { buildLod1Fallback } from '@khelias/geo/state/lod1';
@@ -154,6 +155,9 @@ let cameBy: string | null = null;
 /** The buildings at the address of the house that is there, itself first and then the likeliest. */
 let rivals: readonly AddressPick[] = [];
 
+/** The side that was guessed to be in front of the house that is there, until it is counted whether it was right. */
+let offered: number | undefined;
+
 /** Whether somebody has made the house in the globe theirs, by its address or by putting it right, and not only looked at it. */
 let made = false;
 
@@ -238,9 +242,8 @@ function accept(): void {
 function change(changes: Kept['changes']): void {
   accept();
   const before = globe?.lacking() ?? [];
-  globe?.change(changes);
-  const fittings = globe?.fittings();
-  keep({ changes: fittings ? pinned(fittings, changes) : changes });
+  const { changes: stands, front } = globe?.change(changes) ?? { changes, front: undefined };
+  keep({ changes: stands, ...(front !== undefined && { front }) });
   // the path to a door that was moved may take somebody's place
   if (globe?.lacking().some((what) => !before.includes(what))) crowded();
   showStyle();
@@ -498,6 +501,11 @@ function countShown(own: boolean, { way, again }: Pick<Wish, 'way' | 'again'>): 
   }
 }
 
+/** What lies round a house is waited for this long after its shape. */
+const AROUND_MS = 300;
+/** and what was asked for at an address tells of a house up to this many metres from it. */
+const NEAR_M = 20;
+
 /** Between two tries for the house of a link. */
 const RETRY_MS = 2500;
 /** The house of the link in the address bar did not come: it is asked for again when the network or the person is back. */
@@ -589,6 +597,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const asked = Promise.all([
     fetchTileBuildings(first, fetch, signal, first.ehrCode.includes('-') ? HOME_MARGIN_M : undefined, SHAPES_MS), first.ehrCode && !told ? recordOf(first.ehrCode, REGISTER_MS) : null,
   ]);
+  // the front door's side is guessed only for a house chosen here: a sent one stays as it was sent
+  let lies = (way || typed) && !wished.door && front === undefined ? askAround(first, fetch, signal) : null;
   const on = await stage;
   if (!on) return t.noWebgl;
   const [tiles, firstRecord] = await asked;
@@ -617,6 +627,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const words = main ? sent : sent && { ...sent, address: '' };
   main ??= pickBuilding(near, first);
   if (!main) return t.noShape;
+  // the largest home of an address may stand far from the one asked for first
+  if (lies && Math.hypot(main.x - first.x, main.y - first.y) > NEAR_M) lies = askAround(main, fetch, signal);
   // a big building's glass reaches further than the tiles asked for first
   const reach = glassRadius(main);
   const number = main.ehr || (own ? picked.ehrCode : '');
@@ -629,6 +641,7 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
     reach > EDGE_MARGIN_M ? fetchTileBuildings(main, fetch, signal, reach) : tiles,
     told || !number ? null : (inRegister(number) === inRegister(first.ehrCode) && lookedUp) || recordOf(number, REGISTER_MS),
     real ? fetchMap(main, reach, signal, TREES_MS) : null,
+    lies && Promise.race([lies.whole, new Promise((done) => { setTimeout(done, AROUND_MS); })]),
   ]);
   if (signal.aborted) {
     names.abort();
@@ -640,7 +653,10 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const facts = told ?? readFacts(record);
   const color = wanted ?? ownColour(main.ehr || main.etak, facts);
   // only a house chosen here has a record: a sent one stays as it was sent
-  const changes = await on.show({ main, all: around, label: label ?? '', facts, color, changes: wished, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }) }, signal);
+  const { changes, front: faces } = await on.show({
+    main, all: around, label: label ?? '', facts, color, changes: wished, areas: record && readAreas(record), trees, gift: from !== 'mine', ...(yard && { yard }),
+    ...(front !== undefined && { front }), guess: lies && { around: lies.now(), address: picked.shortAddress },
+  }, signal);
   if (signal.aborted) {
     names.abort();
     return '';
@@ -658,7 +674,8 @@ async function build({ picks, label: chosen, color: wanted, facts: told = null, 
   const code = main.ehr && by?.ehr === main.ehr && by.etak === main.etak ? '' : number;
   // the address as it was chosen: looked up by its building it may come out as another one of the same house
   const together = words ?? (label && label !== t.nameless ? { address: label } : undefined);
-  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(front !== undefined && { front }), ...(together && { words: together }) };
+  shown = { code, x, y, color, facts, changes, ...(real && (trees ?? (!way && !typed)) && { trees: true }), ...(yard && { yard }), ...(faces !== undefined && { front: faces }), ...(together && { words: together }) };
+  offered = lies ? faces : undefined;
   known = { main, number, outlined, trees: trees && trees.length > 0, record: outlined ? lookedUp : record, asking: false };
   tellHouse();
   countShown(from !== 'sent', { way, again });
@@ -884,7 +901,7 @@ function tapHouse(x: number, y: number): void {
     say(said, t.missed);
     return;
   }
-  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot), repair.not);
+  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot, globe.guessed()), repair.not);
 }
 
 let down: { x: number; y: number; at: number } | null = null;
@@ -966,6 +983,8 @@ tapped('[data-send]', () => {
   const sent = () => {
     count(whose === 'mended' ? 'back' : 'sent');
     if (!short) count('long');
+    if (offered !== undefined) count(shown?.front === offered ? 'front' : 'turned');
+    offered = undefined;
   };
   void offer({ title: t.shareText, url, text: [greeting(), t.sendText].filter(Boolean).join(' ') }).then(async (went) => {
     if (went === 'taken') {
@@ -1209,7 +1228,7 @@ function tellHouse(): void {
   };
   need<HTMLElement>('[data-shape]').textContent = outlined ? t.outline : t.bare;
   // the side with the door, also where that was moved by hand
-  const quarter = sideOf(main, shown?.changes.door);
+  const quarter = turnOf(main, shown?.changes.door ?? null, shown?.front);
   if (drawn?.main !== main || drawn.quarter !== quarter) {
     const now = (drawn = { main, quarter });
     const ctx = drawing.getContext('2d');

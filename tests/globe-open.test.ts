@@ -30,6 +30,24 @@ describe('a touch on a part under a lower roof', () => {
     }
   });
 
+  it('moves a door that was only guessed, and puts it back when it is closed', () => {
+    const guessed = { x: 5, y: 0, z: 4, nx: 0, nz: 1 };
+    const changes = { ...NO_CHANGES, door: guessed };
+    const open = toggleOpen(beside, changes, spot, guessed);
+    expect(open?.door).toMatchObject({ x: 6, nx: 1 });
+    expect(open && toggleOpen(beside, open, spot, guessed)).toMatchObject({ open: [], door: guessed });
+    // on the far side of the house it stays
+    const far = { x: 0, y: 0, z: -4, nx: 0, nz: -1 };
+    expect(toggleOpen({ low, doors: [doorOn(0, -4, 0, -1)] }, { ...NO_CHANGES, door: far }, spot, far)?.door).toEqual(far);
+  });
+
+  it('leaves the guessed place to a door that has come there meanwhile', () => {
+    const guessed = { x: 2, y: 0, z: 4, nx: 0, nz: 1 };
+    const open = toggleOpen(beside, { ...NO_CHANGES, door: guessed }, spot, guessed);
+    const more = open && { ...open, doors: [{ ...guessed, kind: 0, paint: 0 }] };
+    expect(more && toggleOpen(beside, more, spot, guessed)).toMatchObject({ open: [], door: null, doors: [{ x: 2 }] });
+  });
+
   it('does not take the door from another side of the house', () => {
     const open = toggleOpen({ low, doors: [doorOn(0, -4, 0, -1)] }, NO_CHANGES, spot);
     expect(open).toMatchObject({ door: null, open: [{}] });

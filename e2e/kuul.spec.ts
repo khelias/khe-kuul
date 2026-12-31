@@ -31,6 +31,7 @@ async function open(page: Page, search: 'ok' | 'down' = 'ok', hash = '', fresh =
   await page.route(/\/api\/eelvaade\/v1\/(?!1000_13000$)/, (r) => r.fulfill({ status: 404, json: { status: 'not_found' } }));
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ status: 503 }));
   await page.route('https://kaart.maaamet.ee/**', (r) => r.fulfill({ status: 503 }));
+  await page.route('https://gsavalik.envir.ee/**', (r) => r.fulfill({ status: 503 }));
   await page.route('https://inaadress.maaamet.ee/**', (r) => {
     if (search === 'down') return r.fulfill({ status: 503 });
     const asked = new URL(r.request().url()).searchParams.get('address') ?? '';
@@ -238,8 +239,20 @@ test('the address in a link is written on its own house, and not on a neighbour 
   await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
 });
 
+/** The state's map with a street on one side of the house and nothing else, after `ms`. */
+async function streetTo(page: Page, side: 'north' | 'south', ms = 0): Promise<void> {
+  const y = 6500250 + (side === 'north' ? 20 : -20);
+  await page.route('https://gsavalik.envir.ee/**', async (r) => {
+    if (ms > 0) await new Promise((done) => { setTimeout(done, ms); });
+    const street = { geometry: { type: 'LineString', coordinates: [[500190, y], [500310, y]] }, properties: { nimetus: 'Männi tee', tyyp_tekst: 'Tänav' } };
+    await r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { features: r.request().url().includes('e_501_tee_j') ? [street] : [] } }).catch(() => undefined);
+  });
+}
+
 test('a carport that the register tells of is open at once, and a tap on its roof closes it', async ({ page }) => {
   await open(page);
+  // the carport's own front is a long wall's
+  await streetTo(page, 'south');
   await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [withLowRoof()] } }));
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({
     headers: { 'access-control-allow-origin': '*' },
@@ -867,6 +880,96 @@ test('a link that says which side is in front keeps saying so when the house is 
   expect((await keptIn(page))?.front).toBe(270);
 });
 
+test('the side by the street is in front, with the door on it, and stays so for who gets the link', async ({ page }) => {
+  await open(page);
+  await streetTo(page, 'north');
+  await home(page);
+  const kept = await keptIn(page);
+  expect(kept?.front).toBe(0);
+  expect(kept?.changes.door).toMatchObject({ z: -4 });
+  // the one who gets it asks nobody
+  let asked = 0;
+  await page.route('https://gsavalik.envir.ee/**', (r) => { asked++; return r.abort(); });
+  await open(page, 'ok', new URL(page.url()).hash, true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await keptIn(page)).toMatchObject({ front: 0, changes: { door: { z: -4 } } });
+  expect(asked).toBe(0);
+});
+
+test('a front door that comes to the gable brings the gable to the front, here and for who gets the link', async ({ page }) => {
+  await open(page);
+  await streetTo(page, 'south');
+  await home(page);
+  await putRight(page);
+  await button(page, 'Uksed').click();
+  const box = await globe(page).boundingBox();
+  if (!box) throw new Error('no globe');
+  const doors = async () => (await keptIn(page))?.changes.doors ?? [];
+  // the gable is seen to the right of the long wall: touch all over there until it has a door
+  for (let i = 0; i < 150 && !(await doors()).some((d) => d.nx > 0.9); i++) {
+    if ((await doors()).length > 0) await button(page, 'Võta ära').click();
+    await page.mouse.click(box.x + box.width * (0.5 + 0.45 * ((i * 0.618) % 1)), box.y + box.height * (0.4 + 0.35 * ((i * 0.755) % 1)));
+  }
+  expect(await doors()).toHaveLength(1);
+  expect((await keptIn(page))?.front).toBe(180);
+  // the first door is taken away: the one on the gable is the front door now
+  await page.getByRole('button', { name: 'Valmis' }).click();
+  await putRight(page);
+  await button(page, 'Võta ära').click();
+  const kept = await keptIn(page);
+  expect(kept).toMatchObject({ front: 90, changes: { doors: [], door: { x: 6 } } });
+  await open(page, 'ok', new URL(page.url()).hash, true);
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect(await keptIn(page)).toEqual(kept);
+});
+
+test('the largest home of an address is guessed by what lies round itself, not round the first one', async ({ page }) => {
+  await open(page);
+  const headers = { 'access-control-allow-origin': '*' };
+  const large = { tunnus: '199900003', ads_oid: 'EE99900003', viitepunkt_x: '500300' };
+  await page.route(/gazetteer\?address=M/, (r) => r.fulfill({ json: { addresses: [at({}), at(large)] }, headers }));
+  await page.route('**/api/eelvaade/v1/1000_13000', (r) => r.fulfill({ json: { buildings: [
+    house({ size: [6, 3, 6] }), house({ etak: '3', ehr: large.tunnus, ads: large.ads_oid, x: 500300 }),
+  ] } }));
+  // south of the first one, north of the large one
+  await page.route('https://gsavalik.envir.ee/**', (r) => {
+    const url = new URL(r.request().url());
+    const [west = 0, , east = 0] = (url.searchParams.get('bbox') ?? '').split(',').map(Number);
+    const y = (west + east) / 2 > 500290 ? 6500270 : 6500230;
+    const street = { geometry: { type: 'LineString', coordinates: [[500190, y], [500400, y]] }, properties: { nimetus: 'Männi tee', tyyp_tekst: 'Tänav' } };
+    return r.fulfill({ headers, json: { features: url.search.includes('e_501_tee_j') ? [street] : [] } });
+  });
+  await home(page);
+  expect(await keptIn(page)).toMatchObject({ x: 500300, front: 0 });
+});
+
+test('a sent house whose door has no room any more is sent on with the side in front that its new maker sees', async ({ page }) => {
+  // the bearing says the gable, and no door is known
+  await open(page, 'ok', toLink({ code: '199900001', x: 500250, y: 6500250, color: '#a8483a', facts: NO_FACTS, changes: NO_CHANGES, front: 90 }, paints));
+  await reveal(page);
+  await button(page, 'Kohenda maja').click();
+  await button(page, 'Tellis').click();
+  await expect.poll(async () => (await keptIn(page))?.changes.style.wall).not.toBeNull();
+  const kept = await keptIn(page);
+  const door = kept?.changes.door;
+  expect(door).toBeTruthy();
+  expect(kept?.front).toBe(Math.round((Math.atan2(door?.nx ?? 0, -(door?.nz ?? 0)) * 180) / Math.PI + 360) % 360);
+});
+
+test('a map of streets that is slow, broken or silent keeps no house waiting', async ({ page }) => {
+  for (const how of ['slow', 'broken', 'silent'] as const) {
+    await open(page, 'ok', '', true);
+    if (how === 'slow') await streetTo(page, 'north', 20_000);
+    else await page.route('https://gsavalik.envir.ee/**', (r) => (how === 'broken' ? r.fulfill({ headers: { 'access-control-allow-origin': '*' }, body: '<ows:ExceptionReport/>' }) : undefined));
+    const began = Date.now();
+    await home(page);
+    expect(Date.now() - began, how).toBeLessThan(15_000);
+    // by its shape alone: a long side
+    expect((await keptIn(page))?.front, how).toBe(180);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+});
+
 test('a home in a row house opens its building, also when the address points at the far end of it', async ({ page }) => {
   await open(page);
   const home = at({ ipikkaadress: 'Männi tee 7-3, Näidisküla, Näidisvald, Harju maakond', aadresstekst: 'Männi tee 7-3', tunnus: '199900001-3033345', ads_oid: 'ER99900003', viitepunkt_x: '500228' });
@@ -1085,7 +1188,11 @@ test('what is done is counted by its name alone, and a reload is not', async ({ 
   await button(page, 'Jaga').click();
   await button(page, 'Kopeeri link').click();
   // the short link is not there in this test
-  await expect.poll(() => counted).toEqual(['visited', 'typed', 'after', 'sent', 'long']);
+  await expect.poll(() => counted).toEqual(['visited', 'typed', 'after', 'sent', 'long', 'front']);
+  // the side that was offered is told of once
+  await button(page, 'Kopeeri link').click();
+  await expect.poll(() => counted.slice(5)).toEqual(['front', 'sent', 'long']);
+  counted.length = 5;
   await page.reload();
   await expect(button(page, 'Muuda')).toBeVisible();
   await page.goto('about:blank');

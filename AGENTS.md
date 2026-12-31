@@ -18,11 +18,10 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   list or the snapshot. A release that adds something to the link adds links made by it.
 - Numbered fields after a dash carry the address as chosen, a name and a line of words
   (`globe/words.ts`), the frames' colour, real trees, who is in the yard (`globe/company.ts`), more
-  doors and windows of their own kind (10 and 11), the compass bearing of the side in front (12, kept
-  but not drawn yet). 7 to 9 are promised to the neighbourhood. A link
-  without a field means what it meant before the field: pale frames, invented trees, one snowman,
-  one door, equal windows. The words are anybody's text: only ever written as text, and shown as
-  the sender's.
+  doors and windows of their own kind (10 and 11), the compass bearing of the side in front (12).
+  7 to 9 are promised to the neighbourhood. A link without a field means what it meant before the
+  field: pale frames, invented trees, one snowman, one door, equal windows, a long side in front
+  (`sideOf`). The words are anybody's text: only ever written as text, and shown as the sender's.
 - A short link is `#1-` and a key ([ADR-001](docs/decisions/001-a-short-link-opens-a-locked-text.md)):
   made while the "Jaga" sheet is open, and the long one goes when it is not ready, counted as
   `long`. The maker's own address bar and shelf (`globe/shelf.ts`) keep the long one.
@@ -36,7 +35,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   from a machine with the operator's wrangler login. It is the only way out: it tests the links
   before and opens them on the site after. `proov` has a database of its own and stays out of search.
 - It prints the version that was there. The way back is `npx wrangler rollback <version> --env ""`,
-  never past the first version that reads short links (`84552e61-82a5-478c-b288-b0d901187659`).
+  never past the first version that keeps which side is in front (`75350b79-7f62-4ee1-825f-6fc90f76e808`):
+  an older one shows a sent house from another side, or knows no short links.
 - `SHORT_LINKS` holds our own short links for a `live` run, which opens them too: they are in no file,
   since each opens a globe. `node scripts/links.mjs <site> <other site>` tells whether two sites serve
   the same page.
@@ -51,6 +51,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
 - The Worker binds public building shapes and its own D1, and keeps no log. Static files use no
   quota; a new house takes one to five of the 100,000 requests a day that the account has free.
 - `web/static/_headers` is the content policy: a new data source goes there too.
+- Which side is in front is guessed once, for a house chosen here (`@khelias/geo`'s `house/front`),
+  and its door and bearing go into the link: a sent house is never guessed again.
 - The state's shapes close a carport or a porch down to the ground: `@khelias/geo`'s
   `house/canopy` opens the part under a lower roof, else a tap does.
 - "Jaga" and "Salvesta pilt" save the globe as a wallpaper drawn in the visitor's own device. The
