@@ -701,6 +701,69 @@ test('a building made by hand that is not in the store is the ordinary house, an
   await expect.poll(async () => (await keptIn(page))?.hand).toBeUndefined();
 });
 
+test('"Back" from the first house brings the empty globe, and the house is there again by "Forward" and on the shelf', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await expect(button(page, 'Jaga')).toBeVisible();
+  const own = await hashOf(page);
+  await page.goBack();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await expect(button(page, 'Sinu lumekuulid')).toBeVisible();
+  expect(await hashOf(page)).toBe('');
+  await page.goForward();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await hashOf(page)).toBe(own);
+});
+
+test('"Back" to the empty globe also stops a house on its way, and without a network the house stays', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await expect(button(page, 'Jaga')).toBeVisible();
+  const own = await hashOf(page);
+  await page.route('**/*', (r) => (r.request().method() === 'HEAD' ? r.abort() : r.fallback()));
+  await page.goBack();
+  await expect(said(page)).toHaveText(/ei saa praegu kätte/);
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await hashOf(page)).toBe(own);
+  await page.unrouteAll();
+  await open(page, 'ok', '', true);
+  await home(page);
+  await expect(button(page, 'Jaga')).toBeVisible();
+  await page.goBack();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  let go = () => {};
+  const held = new Promise<void>((done) => { go = done; });
+  await page.route(HERE, async (r) => { await held; await r.fallback(); });
+  await page.goForward();
+  await expect(page.locator('main')).toHaveAttribute('data-state', 'busy');
+  await page.goBack();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  go();
+  await settled(page);
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  expect(await hashOf(page)).toBe('');
+});
+
+// Esc and an Android phone's "Back" are the same request to close for the browser, and a test can only make the first
+test('a request to close puts the panel away, and the house stays as it was put right', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await putRight(page);
+  await button(page, 'Punane').click();
+  const red = await hashOf(page);
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Valmis')).toBeHidden();
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await hashOf(page)).toBe(red);
+  // and once more after it was closed by its own button
+  await putRight(page);
+  await button(page, 'Valmis').click();
+  await putRight(page);
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Jaga')).toBeVisible();
+});
+
 test('a sent globe is not lost by looking at how it is put right, and "Back" brings it again from what came in its place', async ({ page }) => {
   await open(page, 'ok', LETTER);
   await reveal(page);

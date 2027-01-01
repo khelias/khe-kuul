@@ -108,8 +108,13 @@ function showLetter(): void {
   }
   card.hidden = !theirs || state === 'edit';
 }
+let closing: CloseWatcher | null = null;
 function turnTo(next: State): void {
   state = page.dataset.state = next;
+  // the phone's "Back" and Esc close the panel as they do a dialog, where the browser has a CloseWatcher
+  closing?.destroy();
+  closing = next === 'edit' && 'CloseWatcher' in window ? new CloseWatcher() : null;
+  closing?.addEventListener('close', putAway);
   // what was made by hand cannot be put right, only sent on
   need<HTMLElement>('[data-adopt]').hidden = handmade;
   need<HTMLElement>('[data-edit]').hidden = handmade;
@@ -768,6 +773,8 @@ function settleIn({ kept, known: told, byUs = false, isChip = false, from, way, 
   Pick<Wish, 'way' | 'again' | 'short' | 'typed' | 'offered' | 'placed' | 'inRow'> & { kept: Kept; known: Known; byUs?: boolean; isChip?: boolean; from: Whose; names?: AbortController | null; rivals?: readonly AddressPick[] }): void {
   // "Back" brings what was sent again, not the page before it
   if (whose === 'sent' && way) leaveSent();
+  // and under the first house the empty globe
+  else if (way && !shown && !location.hash) history.pushState(standing(), '');
   // another house that is only looked for leaves this one its name
   plate?.abort();
   plate = names;
@@ -977,9 +984,21 @@ window.addEventListener('popstate', () => {
   const { mine = false } = (history.state ?? {}) as { mine?: boolean };
   if (shown && location.hash === linkOf(shown) && (state === 'busy' || mine !== (whose !== 'sent'))) open();
 });
+/** "Back" to before the first house: the page begins anew, but not into the browser's own page for no network. */
+function startOver(): void {
+  // nothing that is on its way may write its link here
+  load?.abort();
+  clearTimeout(writing);
+  signed = false;
+  fetch('./', { method: 'HEAD' }).then(
+    () => { if (!location.hash) location.reload(); },
+    () => { if (!location.hash) settle(t.busy); },
+  );
+}
 /** The link in the address bar is not a whole one of ours. */
 function refuse(): void {
-  if (shown) keep({});
+  if (load && !location.hash) startOver();
+  else if (shown) keep({});
   else if (location.hash.length > 1) {
     tell(t.badLink);
     countUnopened('broken');
@@ -1102,11 +1121,12 @@ tapped('[data-other]', () => {
   const own = shown?.words?.sign;
   show({ picks: [next], label: next.shortAddress, rivals: [next, ...others, now], typed: made, ...(own && { words: { address: next.shortAddress, sign: own } }) });
 });
-tapped('[data-done]', () => {
+function putAway(): void {
   said.textContent = '';
   turnTo(rest());
   pickDoor();
-});
+}
+tapped('[data-done]', putAway);
 
 tapped('[data-less-door]', () => {
   const fittings = globe?.fittings();
