@@ -47,6 +47,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   passes over the `l` of 13. The first that keeps 16 is `105b9a14-4822-41af-b5a6-1ebaad722612`: in an older one a building
   made by hand is the ordinary house, also in what is sent on from there. The first that draws one of form 2 is
   `183d616e-2022-4188-8c88-8566e0989631`.
+  The first that draws a window of its own kind as glass from the floor (kinds 5 and 6 in field 11) is
+  `58ee3f3f-393d-4a73-9a49-9d0fa18038c8`.
 - What a link may newly hold, a colour too, is read by one live version before the next one writes it: else the
   way back leaves sent links that do not open. `scripts/deploy.sh live <worktree>` takes that earlier commit of main.
 - Never go back past the first version that has `/en/` (`a754afd1-2c7b-4cf6-afc9-8c0319e8210e`): links made on the English page do not open in
