@@ -94,7 +94,10 @@ export const lumekuul = {
   fewerHomes: 'Üks kodu vähem',
   moreHomes: 'Üks kodu rohkem',
   homesHint: 'Puuduta oma kodu ust.',
-  windowsHint: 'Puuduta akent ja see kaob. Puuduta seinal tühja kohta ja sinna tuleb aken.',
+  windowsHint: 'Puuduta akent, mida tahad muuta, või tühja seina, kuhu tahad uut.',
+  /** with one window picked, and the button that lets go of it */
+  windowHint: 'Milline see aken on?',
+  everyWindow: 'Kõik aknad',
   missed: 'Puuduta maja seina.',
   /** what is lit in a house of several homes, and how one's own is told in a block */
   allLit: 'Kõik põlevad',
@@ -106,6 +109,8 @@ export const lumekuul = {
   noDoor: 'Siia uks ei mahu.',
   enoughDoors: 'Üle nelja ukse panna ei saa.',
   noWindow: 'Siia aken ei mahu.',
+  noSuchWindow: 'Selline aken siia ei mahu.',
+  enoughKinds: 'Üle kahekümne akna ükshaaval muuta ei saa.',
   shakePhone: 'Raputa telefoni.',
   /** the same button where there is no sheet to send it by, and what is said then */
   copy: 'Kopeeri link',

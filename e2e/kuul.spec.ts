@@ -1472,6 +1472,41 @@ async function touchUntil(page: Page, until: () => Promise<boolean>, [from, wide
   expect(await until()).toBe(true);
 }
 
+test('a window picked by a touch gets a kind of its own, goes, and lets go for all of them', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await putRight(page);
+  await button(page, 'Aknad').click();
+  await expect(button(page, 'Võta ära')).toHaveCount(0);
+  const changes = async () => (await keptIn(page))?.changes;
+  const picked = () => button(page, 'Kõik aknad').isVisible();
+  // one that the house has, not a new one
+  await touchUntil(page, picked);
+  await expect(page.getByText('Milline see aken on?')).toBeVisible();
+  const before = await changes();
+  await button(page, 'Väike aken').click();
+  expect(await changes()).toMatchObject({ panes: [{ kind: 4 }], added: before?.added, style: before?.style });
+  await expect(button(page, 'Väike aken')).toHaveAttribute('aria-pressed', 'true');
+  // whoever gets the link has the same
+  const { hash } = new URL(page.url());
+  const other = await page.context().newPage();
+  await open(other, 'ok', hash);
+  await expect(globe(other)).toHaveAttribute('data-shown', 'Männi tee 7');
+  expect((await keptIn(other))?.changes.panes).toEqual((await changes())?.panes);
+  await other.close();
+
+  await button(page, 'Kõik aknad').click();
+  await expect(button(page, 'Väike aken')).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Lai aken').click();
+  expect(await changes()).toMatchObject({ panes: [], style: { panes: 2 } });
+  await touchUntil(page, picked);
+  const count = async () => { const now = await changes(); return (now?.gone.length ?? 0) - (now?.added.length ?? 0); };
+  const had = await count();
+  await button(page, 'Võta ära').click();
+  expect(await count()).toBe(had + 1);
+  await expect(button(page, 'Võta ära')).toHaveCount(0);
+});
+
 test('a row house has a door for each home, a touch says which is one\'s own, and only that may be lit', async ({ page }) => {
   await open(page);
   await page.route('https://livekluster.ehr.ee/**', (r) => r.fulfill({ json: recordWith('11221', 3), headers: { 'access-control-allow-origin': '*' } }));
@@ -1584,7 +1619,7 @@ test('in a block one\'s own windows are told by a touch, and stay lit alone', as
   await other.close();
   await button(page, 'Kõik põlevad').click();
   expect(await kept()).not.toHaveProperty('lit');
-  await expect(page.getByText('Puuduta akent ja see kaob.')).toBeVisible();
+  await expect(page.getByText('Puuduta akent, mida tahad muuta')).toBeVisible();
 });
 
 test('a touch on the offered door says that it is right, and the list of own globes knows whether it was said', async ({ page }) => {

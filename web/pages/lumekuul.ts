@@ -49,6 +49,8 @@ const WINDOWS = [
   `${rect(3, 7, 26, 18)}<path d="M20.5 7v18"/>`,
   rect(6, 4, 20, 24),
   `${rect(8.5, 7, 15, 18)}<path d="M16 7v18M8.5 16h15"/>`,
+  rect(2, 6, 28, 20),
+  `${rect(2, 3, 28, 26)}<path d="M16 3v26M5 26l6-6M19 26l6-6"/>`,
 ];
 const YARD: Record<Own, string> = {
   dog: '<path d="M8 13c0-5 3.5-7 8-7s8 2 8 7v4c0 5-3.5 9-8 9s-8-4-8-9z"/><path d="M8 11c-3 0-4 3-3.5 8 1.5 0 3-1 3.5-3M24 11c3 0 4 3 3.5 8-1.5 0-3-1-3.5-3"/><path d="M12.5 14v.1M19.5 14v.1" stroke-width="2.6"/><path d="M14.2 18.5h3.600L16 20.5zM16 20.5v2"/>',
@@ -222,7 +224,11 @@ ${choice('panes', WINDOWS, names.windows)}
 <div class="colours" role="group" aria-label="${esc(t.frames)}">
 ${frameDots}
 </div>
-<p data-windows-hint>${esc(t.windowsHint)}</p>
+<p data-windows-hint role="status">${esc(t.windowsHint)}</p>
+<div class="doors" data-one-window hidden>
+<button type="button" data-less-window>${icon('cross')}${esc(t.removeDoor)}</button>
+<button type="button" data-every-window>${esc(t.everyWindow)}</button>
+</div>
 <div class="doors lights" role="group" aria-label="${esc(t.windows)}" data-lights hidden>
 <button type="button" data-lit="all" aria-pressed="true">${esc(t.allLit)}</button>
 <button type="button" data-lit="home" aria-pressed="false">${esc(t.homeLit)}</button>

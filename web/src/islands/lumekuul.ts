@@ -9,7 +9,7 @@ import { placeOf } from '../globe/steps.ts';
 import { shapeOf } from '../globe/handmade/blueprint.ts';
 import { fetchHandmade } from '../globe/handmade/index.ts';
 import type { Letter } from '../globe/letter.ts';
-import { bare, fromLink, MOST_DOORS, MOST_LIT, toLink, type Kept } from '../globe/link.ts';
+import { bare, fromLink, MOST_DOORS, MOST_LIT, MOST_PANES, toLink, type Kept } from '../globe/link.ts';
 import { shakenByApp, watchPhone } from '../globe/motion.ts';
 import { ownColours } from '../globe/own.ts';
 import { newYear } from '../globe/newyear.ts';
@@ -19,12 +19,12 @@ import { cutOff, isShort, lengthen, shorten } from '../globe/short.ts';
 import { fetchMap, readTrees } from '../globe/trees.ts';
 import { clean, LONGEST, type Words } from '../globe/words.ts';
 import { watchForNewer } from '../globe/newer.ts';
-import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
+import { addDoor, doorBeside, doorCount, doorUnderTouch, editDoor, giveKind, moveDoor, removeDoor, toggleOpen, toggleWindow } from '@khelias/geo/house/repair';
 import type { House } from '../globe/building.ts';
 import type { Stage, Touch } from '../globe/scene.ts';
 import { NO_FACTS, readAreas, readFacts, readRecord } from '@khelias/geo/house/register';
 import { homeAt, homesIn, isRow } from '@khelias/geo/house/row';
-import { isSmall, NO_CHANGES, same, touched, type Changes, type MoreDoor } from '@khelias/geo/house/shape';
+import { isSmall, NO_CHANGES, same, touched, WINDOWS, type Changes, type MoreDoor, type OnWall } from '@khelias/geo/house/shape';
 import { sideOfWall } from '@khelias/geo/house/front';
 import { askAround } from '@khelias/geo/state/around';
 import { fetchBuildingData, type EhrBuildingPayload } from '@khelias/geo/state/ehr';
@@ -227,6 +227,9 @@ function keep(change: Partial<Kept>): void {
 const KINDS = ['wall', 'panes', 'door', 'paint', 'frame'] as const;
 /** The door that the panel puts right, 0 the front door. */
 let picked = 0;
+/** The window that it puts right; null for all of them. */
+let pane: OnWall | null = null;
+const thePane = () => (pane && globe?.fittings()?.windows.find((w) => pane && same(w, pane, 0.6, 0.6))) ?? null;
 /** What it is like, and so the next one that is put there. */
 function pickedLook(): Pick<MoreDoor, 'kind' | 'paint'> {
   const own = shown?.changes.doors[picked - 1];
@@ -242,7 +245,8 @@ function showStyle(): void {
   };
   press('colour', shown.color);
   const { kind: door, paint } = pickedLook();
-  for (const kind of KINDS) press(kind, String({ ...style, door, paint }[kind]));
+  const own = thePane()?.own;
+  for (const kind of KINDS) press(kind, String({ ...style, door, paint, panes: own ? WINDOWS.indexOf(own) : style.panes }[kind]));
   showDoors();
   showHomes();
   const yard = shown.yard ?? USUAL_YARD;
@@ -261,9 +265,10 @@ function showHomes(): void {
   need<HTMLElement>('[data-home-count]').textContent = String(homes);
   all<HTMLButtonElement>('[data-home]').forEach((b) => { b.disabled = b.dataset.home === '1' ? homes >= (globe?.roomFor() ?? 0) : homes < 2; });
   // where a block's flats are nobody knows, so there each window is told by a touch
-  need<HTMLElement>('[data-lights]').hidden = homes < 2 && !isBlock();
+  need<HTMLElement>('[data-lights]').hidden = pane !== null || (homes < 2 && !isBlock());
+  need<HTMLElement>('[data-one-window]').hidden = pane === null;
   all('[data-lit]').forEach((b) => { b.setAttribute('aria-pressed', String((b.dataset.lit === 'home') === alone)); });
-  need<HTMLElement>('[data-windows-hint]').textContent = lighting ? t.litHint : t.windowsHint;
+  need<HTMLElement>('[data-windows-hint]').textContent = lighting ? t.litHint : pane ? t.windowHint : t.windowsHint;
 }
 /** Three storeys or more, one over the other. */
 function isBlock(): boolean {
@@ -278,12 +283,18 @@ function showDoors(): void {
   need<HTMLElement>('[data-less-door]').hidden = count < 2;
   need<HTMLElement>('[data-door-hint]').textContent = count > 1 ? t.doorsHint : there?.row ? t.homesHint : placed || count === 0 ? t.doorHint : t.doorFirst;
   // with one door there is nothing to tell apart, but for one's own among the other homes'
-  globe?.mark(state === 'edit' && part === 'door' && (count > 1 || there?.row) ? picked : null);
+  const door = part === 'door' && (count > 1 || there?.row) ? picked : null;
+  globe?.mark(state === 'edit' ? (part === 'windows' ? pane : door) : null);
 }
 /** The front door, or the next one on a house that has no room for it. */
 const firstDoor = () => Math.max(0, globe?.fittings()?.doors.findIndex((d) => d !== null) ?? 0);
 function pickDoor(which = firstDoor()): void {
   picked = which;
+  pane = null;
+  showStyle();
+}
+function pickPane(which: OnWall | null): void {
+  pane = which;
   showStyle();
 }
 /** Who puts a house right has the right one, and a sent one is theirs from the first change on, not when it is only looked at. */
@@ -316,13 +327,63 @@ tapped('[data-colour]', (b) => {
 });
 for (const kind of KINDS) {
   tapped(`[data-${kind}]`, (b) => {
-    if (!shown || asSent(b)) return;
+    // the kind that most windows have still changes the ones that are of another
+    const levels = kind === 'panes' && !pane && !!shown?.changes.panes.length;
+    if (!shown || (asSent(b) && !levels)) return;
     const value = Number(b.dataset[kind]);
+    if (kind === 'panes') {
+      givePane(value);
+      return;
+    }
     const look = kind === 'door' ? { kind: value } : kind === 'paint' ? { paint: value } : null;
     const beside = picked > 0 && look;
     change(beside ? editDoor(shown.changes, picked, beside) : { ...shown.changes, style: { ...shown.changes.style, [kind]: value } });
   });
 }
+
+/** The picked window of this kind, or all of them. */
+function givePane(kind: number): void {
+  const fittings = globe?.fittings();
+  if (!shown || !fittings) return;
+  const { changes } = shown;
+  const window = thePane();
+  // one that is not there any more: nobody meant all of them
+  if (pane && !window) {
+    pickPane(null);
+    return;
+  }
+  if (!window) {
+    said.textContent = '';
+    change({ ...changes, panes: [], style: { ...changes.style, panes: kind } });
+    return;
+  }
+  const given = giveKind(fittings, changes, window, kind);
+  if (!given) {
+    say(said, window.own || changes.panes.length < MOST_PANES ? t.noSuchWindow : t.enoughKinds);
+    return;
+  }
+  const { lit } = shown;
+  pane = given.window;
+  repaired(given.changes, '');
+  // one that had to move keeps its light
+  if (Array.isArray(lit) && lit.some((w) => same(w, window, 0.6, 0.6))) light(lit.map((w) => (same(w, window, 0.6, 0.6) ? given.window : w)));
+}
+/** The buttons for one window go with what they did, and a keyboard would be lost with them. */
+const toWindows = () => { need<HTMLElement>('[data-tab="windows"]').focus(); };
+tapped('[data-less-window]', () => {
+  const fittings = globe?.fittings();
+  const window = thePane();
+  if (!shown || !fittings || !window) return;
+  const changes = toggleWindow(fittings, shown.changes, window);
+  if (changes) pane = null;
+  repaired(changes, t.noWindow);
+  if (changes) toWindows();
+});
+tapped('[data-every-window]', () => {
+  said.textContent = '';
+  pickPane(null);
+  toWindows();
+});
 
 tapped('[data-home]', (b) => {
   if (!shown) return;
@@ -983,7 +1044,6 @@ let part = 'walls';
 /** What a tap on the house does in each part of the panel, and what is said where it cannot. */
 type Repair = (house: Parameters<typeof toggleWindow>[0] & Parameters<typeof toggleOpen>[0], now: Changes, spot: Touch) => Changes | null;
 const repairs = new Map<string, { fix: Repair; not: string }>([
-  ['windows', { fix: (house, now, spot) => toggleWindow(house, now, spot), not: t.noWindow }],
   ['open', { fix: (house, now, spot) => toggleOpen(house, now, spot, globe?.guessed()), not: t.noOpen }],
 ]);
 function turnToPart(next: string): void {
@@ -1109,6 +1169,18 @@ function tapDoor(there: House['fittings'], now: Changes, spot: Touch | null): vo
   }
   repaired(changes, moves === null && doorCount(fittings) > MOST_DOORS ? t.enoughDoors : t.noDoor);
 }
+/** A touch while the windows are put right: one is picked by it, and a bare wall gets one more, which is picked too. */
+function tapPane(fittings: House['fittings'], now: Changes, spot: Touch): void {
+  const window = touched(fittings.windows, spot, fittings.kind);
+  if (window) {
+    said.textContent = '';
+    pickPane(window);
+    return;
+  }
+  const changes = toggleWindow(fittings, now, spot);
+  repaired(changes, t.noWindow);
+  if (changes) pickPane(globe?.fittings()?.windows.find((w) => !fittings.windows.some((o) => same(o, w, 0.3, 0.6))) ?? null);
+}
 function tapHouse(x: number, y: number): void {
   const fittings = globe?.fittings();
   if (!globe || !fittings || !shown) return;
@@ -1121,14 +1193,18 @@ function tapHouse(x: number, y: number): void {
     tapWindow(fittings, spot);
     return;
   }
+  if (part === 'windows' && spot?.wall) {
+    tapPane(fittings, shown.changes, spot);
+    return;
+  }
   const repair = repairs.get(part);
-  if (!repair) return;
+  if (!repair && part !== 'windows') return;
   // a roof is touched to open what is under it, everything else is on a wall
   if (!spot?.wall && part !== 'open') {
     say(said, t.missed);
     return;
   }
-  repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot), repair.not);
+  if (repair) repaired(spot && repair.fix({ ...fittings, low: globe.low() }, shown.changes, spot), repair.not);
 }
 
 let down: { x: number; y: number; at: number } | null = null;
