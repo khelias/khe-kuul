@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   alongEaves, chimneyOf, cornersOf, doorsOf, eavesOf, isSmall, nines, overhang, roofEdges, same, standing, storeyOf, wallsOf, windowKind, windowsOf, NO_CHANGES, USUAL, WINDOWS,
-  type Changes, type Fittings, type OnWall, type Segment, type WindowKind, type WindowSpot,
+  type Changes, type DoorSpot, type Fittings, type OnWall, type Segment, type WindowKind, type WindowSpot,
 } from '@khelias/geo/house/shape';
 import type { Opened } from '@khelias/geo/house/canopy';
 import type { Side } from '@khelias/geo/house/front';
@@ -77,8 +77,8 @@ export interface House {
   smoke: [number, number, number] | null;
   door: Door | null;
   paint(color: string): void;
-  /** Draws a line round one of its doors, 0 the front door; round none with null. */
-  mark(which: number | null): void;
+  /** Draws a line round one of its doors, 0 the front door, or round the window in this place; round none with null. */
+  mark(which: number | OnWall | null): void;
   /** Lights the windows one after another as `k` goes from 0 to 1. */
   light(k: number): void;
 }
@@ -125,12 +125,12 @@ export function startHouse(p: PlacedBuilding, { keep }: Kit) {
 export interface Lamp { w: WindowSpot; pane: Pane; at: number }
 export function layWindows(
   { put, on, lamplight }: Pick<ReturnType<typeof startHouse>, 'put' | 'on' | 'lamplight'>, kit: Kit, frame: THREE.Material,
-  windows: readonly WindowSpot[], lamps: readonly Lamp[], kind: Pick<WindowKind, 'width' | 'height' | 'posts' | 'rails'>,
+  windows: readonly WindowSpot[], lamps: readonly Lamp[], kind: Pick<WindowKind, 'width' | 'height' | 'posts' | 'rails' | 'floor'>,
 ): void {
   // the glass, a little smaller than the window that the wall has room for; what is seen in it stands in its
   // widest light, and a narrow one beside that has a curtain
   const [glassW, glassH] = [kind.width - 0.13, kind.height - 0.15];
-  const split = kind.posts.length === 1 && kind.posts[0] ? (kind.posts[0] + 0.5) * glassW : glassW;
+  const split = kind.posts.length === 1 && (kind.posts[0] || kind.floor) ? ((kind.posts[0] ?? 0) + 0.5) * glassW : glassW;
   const main = (w: OnWall) => on(w, [split, glassH, 0.05], 0.08, 0, (split - glassW) / 2);
   put(kit.box, frame, windows.flatMap((w) => [
     on(w, [glassW + 0.28, glassH + 0.3, 0.1], 0.03),
@@ -144,7 +144,7 @@ export function layWindows(
     lamplight(kit.box, kit.pane(seen), some, some.map(({ w }) => main(w)));
   }
   if (split < glassW) lamplight(kit.box, kit.pane('curtains'), lamps, lamps.map(({ w }) => on(w, [glassW - split, glassH, 0.05], 0.08, 0, split / 2)));
-  put(kit.box, kit.snow, windows.map((w) => on(w, [glassW + 0.38, 0.13, 0.26], 0.13, -glassH / 2 - 0.17)));
+  if (!kind.floor) put(kit.box, kit.snow, windows.map((w) => on(w, [glassW + 0.38, 0.13, 0.26], 0.13, -glassH / 2 - 0.17)));
   lamplight(kit.square, kit.glow, lamps, lamps.map(({ w }) => on(w, [4.2, 4.2, 1], 0.3)));
   const onGround = lamps.filter(({ w }) => w.ground);
   lamplight(
@@ -201,7 +201,10 @@ export function buildHouse(
     const own = seeded(`light ${b.etak} ${[w.x, w.y, w.z].map((v) => v.toFixed(1)).join(' ')}`);
     return { w, pane: chosen ? paneFor(own()) : ('curtains'), at: own() };
   });
-  layWindows(start, kit, frame, windows, lamps, kind);
+  for (const each of new Set(windows.map((w) => w.own ?? kind))) {
+    const mine = (w: WindowSpot) => (w.own ?? kind) === each;
+    layWindows(start, kit, frame, windows.filter(mine), lamps.filter((l) => mine(l.w)), each);
+  }
   if (finish === 'wood' || finish === 'upright') {
     put(kit.box, frame, cornersOf(walls).map((c) => on(c, [0.2, c.height, 0.08], 0.03, c.height / 2)), true);
   }
@@ -256,7 +259,7 @@ export function buildHouse(
     const [x, z] = toScene(d.x, d.z);
     return { x, z, nx: d.nx * ct + d.nz * st, nz: -d.nx * st + d.nz * ct };
   };
-  const lines = new Map<number, THREE.InstancedMesh | null>();
+  const lines = new Map<DoorSpot | WindowSpot, THREE.InstancedMesh | null>();
   const [mouthX, mouthZ] = chimney ? toScene(chimney[0], chimney[2]) : [0, 0];
   return {
     group,
@@ -266,13 +269,15 @@ export function buildHouse(
     smoke: chimney && [mouthX, chimney[1] + 1.3, mouthZ],
     door: door ? { ...seen(door), others: more.map(seen) } : null,
     mark(which) {
-      for (const [i, line] of lines) if (line) line.visible = i === which;
-      const d = which === null ? null : doors[which];
-      if (which === null || !d || lines.has(which)) return;
-      const [w, h, thick] = [d.width + 0.62, 2.62, 0.09];
-      lines.set(which, put(kit.box, kit.mark, [
-        on(d, [w, thick, thick], 0.2, h), on(d, [w, thick, thick], 0.2, 0.3),
-        on(d, [thick, h - 0.3, thick], 0.2, (h + 0.3) / 2, w / 2), on(d, [thick, h - 0.3, thick], 0.2, (h + 0.3) / 2, -w / 2),
+      const d = typeof which === 'number' ? doors[which] : which && windows.find((w) => same(w, which, 0.6, 0.6));
+      for (const [what, line] of lines) if (line) line.visible = what === d;
+      if (!d || lines.has(d)) return;
+      // a door's spot is on the ground, a window's in its middle
+      const size = 'lit' in d ? (d.own ?? kind) : null;
+      const [w, low, high, thick] = size ? [size.width + 0.25, -size.height / 2 - 0.1, size.height / 2 + 0.1, 0.09] : [('width' in d ? d.width : 0) + 0.62, 0.3, 2.62, 0.09];
+      lines.set(d, put(kit.box, kit.mark, [
+        on(d, [w, thick, thick], 0.2, high), on(d, [w, thick, thick], 0.2, low),
+        on(d, [thick, high - low, thick], 0.2, (high + low) / 2, w / 2), on(d, [thick, high - low, thick], 0.2, (high + low) / 2, -w / 2),
       ]));
     },
     light: start.light,

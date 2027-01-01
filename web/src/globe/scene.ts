@@ -124,7 +124,7 @@ export interface Stage {
   /** Lights these windows, or all as they were. */
   light(lit: Kept['lit']): void;
   /** Draws a line round one of its doors, 0 the front door, until told otherwise; never in a picture. */
-  mark(door: number | null): void;
+  mark(what: number | OnWall | null): void;
   paint(color: string): void;
   /** The globe as it stands, for a screen of w by h pixels, on a tall one below the clock, with a sender's words where there are any; null before there is one. */
   picture(w: number, h: number, letter?: Letter | null): Promise<Blob | null>;
@@ -241,7 +241,7 @@ export function openStage(host: HTMLElement): Stage | null {
   let home: Layer | null = null;
   let yard: Layer | null = null;
   let house: House | null = null;
-  let marked: number | null = null;
+  let marked: number | OnWall | null = null;
   let drift: ((dt: number) => void) | null = null;
   /** what there was no room for in the yard */
   let unseen: (Own | 'men')[] = [];
@@ -752,10 +752,10 @@ export function openStage(host: HTMLElement): Stage | null {
       renderer.shadowMap.needsUpdate = true;
       wake();
     },
-    mark(door) {
-      if (door === marked) return;
-      marked = door;
-      house?.mark(door);
+    mark(what) {
+      if (what === marked) return;
+      marked = what;
+      house?.mark(what);
       wake();
     },
     paint(color) {

@@ -7,6 +7,7 @@ import type { Kept } from '../web/src/globe/link.ts';
 import { glassRadius, placeBuildings, turnOf, treesFor } from '../web/src/globe/place.ts';
 import { lowParts, openUp, partAt } from '@khelias/geo/house/canopy';
 import { NO_FACTS } from '@khelias/geo/house/register';
+import { WINDOWS } from '@khelias/geo/house/shape';
 import type { TileBuilding } from '@khelias/geo/state/types';
 
 const [shape, material] = [new BoxGeometry(), new MeshBasicMaterial()];
@@ -32,7 +33,7 @@ export function drawn({ changes, facts, color, front, homes, rowLeft, lit }: Pic
   return {
     door: at(door),
     ...(more.length > 0 && { more: more.map(at) }),
-    windows: windows.map((w) => `${[w.x, w.y, w.z, w.nx, w.nz].map(cm).join(' ')}${w.lit ? ' lit' : ''}`),
+    windows: windows.map((w) => `${[w.x, w.y, w.z, w.nx, w.nz].map(cm).join(' ')}${w.lit ? ' lit' : ''}${w.own ? ` of kind ${String(WINDOWS.indexOf(w.own))}` : ''}`),
     trees: treesFor(placed, radius, built.door).map((t) => [t.x, t.z, t.height].map(cm).join(' ')),
     style: built.style,
   };

@@ -72,7 +72,7 @@ describe('a link to a globe', () => {
 
   it('keeps doors beside the front door, and windows of their own kind, and is as it was without them', () => {
     const doors = Array.from({ length: MOST_DOORS }, (_, i) => ({ x: 5.9, y: 0, z: i * 1.5 - 2, nx: 1, nz: 0, kind: 4 - i, paint: i * 2 }));
-    const panes = Array.from({ length: MOST_PANES }, (_, i) => ({ ...wall, y: 1.6 + i, kind: i % 5 }));
+    const panes = Array.from({ length: MOST_PANES }, (_, i) => ({ ...wall, y: 1.6 + i, kind: i % WINDOWS.length }));
     const back = there({ ...kept, changes: { ...NO_CHANGES, door: { x: 1.2, y: 0, z: 4, nx: 0, nz: 1 }, doors, panes } })?.changes;
     const flat = <T extends typeof wall>(all: readonly T[] | undefined) => all?.map((s) => ({ ...s, nx: Math.round(s.nx), nz: Math.round(s.nz) || 0 }));
     expect(flat(back?.doors)).toEqual(doors);
@@ -168,7 +168,7 @@ describe('a link to a globe', () => {
   it('means the same kinds for good, and each has a name', () => {
     expect(WALLS).toEqual(['wood', 'upright', 'log', 'plaster', 'brick', 'stone']);
     expect(DOORS).toEqual(['panel', 'plank', 'glazed', 'modern', 'double']);
-    expect(WINDOWS.map((w) => w.width)).toEqual([0.98, 1.05, 1.8, 1.4, 0.85]);
+    expect(WINDOWS.map((w) => w.width)).toEqual([0.98, 1.05, 1.8, 1.4, 0.85, 2.6, 3.2]);
     expect([kinds.walls.length, kinds.doors.length, kinds.windows.length, kinds.paints.length, kinds.frames.length]).toEqual([WALLS.length, DOORS.length, WINDOWS.length, PAINTS.length, FRAMES.length]);
     expect(FRAMES).toEqual(['#f4efe4', '#383e42', '#8d9296', '#5f412c', '#3c5a45', '#8e3328', '#1f2124']);
     for (const p of places) expect(paints).toContain(p.color);

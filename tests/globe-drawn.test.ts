@@ -28,6 +28,7 @@ const LINKS = {
   'two homes, one\'s own with its door in the gable, and lit': '#HCpLuotUc1OqjHNzS7dLwVYe-1yTX7PBJ94EHIX2CHM5Bc',
   'two homes to the left of the gable with one\'s own door': '#HCpLuotUc1OqjHNzS7dLwVYe-89hwkZyh3RTJR9wEx36wxf',
   'one window lit': '#BEWjGz9dArHNhhGdaVg6y-9GBca4LTGdsxYuldPyz05wWXXp',
+  'two of glass from the floor, and a large one': '#EPVuGtdznD67qjAluRO0L6VBrX42Fu4egeWfA7LaReEL-11JT6CtoBfPClacfDvTxB3Nntb3eoSWbOqbR6mxJl8S9',
 };
 
 describe('a link that people have sent', () => {

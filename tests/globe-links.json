@@ -544,5 +544,64 @@
     "sign": "Mamma tehas"
    }
   }
+ },
+ {
+  "version": "0.7.0 of @khelias/geo",
+  "name": "windows of their own kind",
+  "link": "#hyYhzuhx5SmYNOkK-1UfoC0O6zJd75LnmL0ACoWCqqNBNea1bQSJ5HJRKfBTCDog57ye7nN7D",
+  "opens": {
+   "code": "",
+   "x": 528364,
+   "y": 6472368,
+   "color": "#ecc27a",
+   "facts": {
+    "finish": "wood",
+    "cover": null,
+    "thatch": false,
+    "floors": 2,
+    "year": null,
+    "townHeat": true
+   },
+   "changes": {
+    "door": null,
+    "doors": [],
+    "gone": [],
+    "added": [],
+    "open": null,
+    "panes": [
+     {
+      "x": 0.7,
+      "y": 1.6,
+      "z": 6.4,
+      "kind": 4
+     },
+     {
+      "x": 6,
+      "y": 1.6,
+      "z": 6.5,
+      "kind": 4
+     },
+     {
+      "x": 3.4,
+      "y": 1.6,
+      "z": 6.4,
+      "kind": 6
+     },
+     {
+      "x": -4.5,
+      "y": 1.6,
+      "z": 6.3,
+      "kind": 5
+     }
+    ],
+    "style": {
+     "wall": 0,
+     "panes": 0,
+     "door": 4,
+     "paint": 1,
+     "frame": 0
+    }
+   }
+  }
  }
 ]

@@ -146,7 +146,7 @@ export const names: Names = {
   paints: ['Red door', 'Green door', 'Blue door', 'Brown door', 'White door', 'Black door'],
   frames: ['White frames', 'Dark grey frames', 'Grey frames', 'Brown frames', 'Green frames', 'Red frames', 'Black frames'],
   yard: { dog: 'Dog', cat: 'Cat', car: 'Car', sledge: 'Sledge' },
-  windows: ['Six-pane window', 'Three-pane window', 'Wide window', 'Single-pane window', 'Small window'],
+  windows: ['Six-pane window', 'Three-pane window', 'Wide window', 'Single-pane window', 'Small window', 'Large window', 'Glass wall'],
 };
 
 /** The building register's own terms for walls and roofs, as they came for 13,386 buildings picked at random on 2026-12-31. Its lists

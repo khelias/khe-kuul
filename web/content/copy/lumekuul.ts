@@ -204,7 +204,7 @@ export const kinds = {
   paints: ['Punane uks', 'Roheline uks', 'Sinine uks', 'Pruun uks', 'Valge uks', 'Must uks'],
   frames: ['Valged raamid', 'Tumehallid raamid', 'Hallid raamid', 'Pruunid raamid', 'Rohelised raamid', 'Punased raamid', 'Mustad raamid'],
   yard: { dog: 'Koer', cat: 'Kass', car: 'Auto', sledge: 'Kelk' },
-  windows: ['Kuue ruuduga aken', 'Kolme ruuduga aken', 'Lai aken', 'Ühe ruuduga aken', 'Väike aken'],
+  windows: ['Kuue ruuduga aken', 'Kolme ruuduga aken', 'Lai aken', 'Ühe ruuduga aken', 'Väike aken', 'Suur aken', 'Klaassein'],
 } as const;
 
 /** Every colour a house in the globe can have. A link holds a colour's place here, so the order stays and a new one goes to the end. */
