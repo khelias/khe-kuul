@@ -745,8 +745,106 @@ test('"Back" to the empty globe also stops a house on its way, and without a net
   expect(await hashOf(page)).toBe('');
 });
 
-// Esc and an Android phone's "Back" are the same request to close for the browser, and a test can only make the first
-test('a request to close puts the panel away, and the house stays as it was put right', async ({ page }) => {
+/** The browser tells of an open or a closed dialog a moment later. */
+const noticed = (page: Page) => page.waitForTimeout(100);
+
+test('"Back" puts the panel away, and the house and its link stay as they were put right', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await putRight(page);
+  await button(page, 'Punane').click();
+  const red = await hashOf(page);
+  await page.goBack();
+  await expect(button(page, 'Valmis')).toBeHidden();
+  await expect(button(page, 'Jaga')).toBeVisible();
+  await settled(page);
+  expect(await hashOf(page)).toBe(red);
+  // and the same when it was closed by its own button: the next step is the one before the house
+  await putRight(page);
+  await button(page, 'Kollane').click();
+  const yellow = await hashOf(page);
+  await button(page, 'Valmis').click();
+  await page.goBack();
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  expect(await hashOf(page)).toBe('');
+  await page.goForward();
+  await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+  await expect(button(page, 'Jaga')).toBeVisible();
+  expect(await hashOf(page)).toBe(yellow);
+});
+
+test('"Back" puts the panel away from a sent house that became theirs, and the next one brings what was sent', async ({ page }) => {
+  await open(page, 'ok', LETTER);
+  await reveal(page);
+  await putRight(page);
+  await button(page, 'Kollane').click();
+  const yellow = await hashOf(page);
+  expect(yellow).not.toBe(LETTER);
+  await page.goBack();
+  await expect(button(page, 'Valmis')).toBeHidden();
+  await settled(page);
+  expect(await hashOf(page)).toBe(yellow);
+  await page.goBack();
+  await expect.poll(() => hashOf(page)).toBe(LETTER);
+  await expect(page.getByText('Tere, vanaema!')).toBeVisible();
+});
+
+test('a sent globe keeps its snow over a reload, also when a dialog was closed while the house was on its way', async ({ page }) => {
+  await page.route('**/api/eelvaade/**', async (r) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await r.fallback().catch(() => { /* the page was loaded again */ });
+  });
+  await open(page, 'ok', LETTER);
+  await page.locator('[data-open="about"]').first().press('Enter');
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await noticed(page);
+  await page.keyboard.press('Escape');
+  await noticed(page);
+  expect(await page.evaluate(() => Object.keys(history.state as object))).toEqual(['kheLayers']);
+  await page.reload();
+  await reveal(page);
+  await expect(page.getByText('Tere, vanaema!')).toBeVisible();
+});
+
+test('"Back" closes a dialog, and a name written in it stays', async ({ page }) => {
+  await open(page);
+  await button(page, 'Kirjuta oma aadress').click();
+  await noticed(page);
+  await page.goBack();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(button(page, 'Kirjuta oma aadress')).toBeVisible();
+  await home(page);
+  for (const name of ['Meie kodu', 'Vana kodu']) {
+    await page.locator('[data-open="sign"]').press('Enter');
+    await page.locator('[data-sign]').fill(name);
+    if (name === 'Vana kodu') await page.waitForTimeout(600);
+    else await noticed(page);
+    await page.goBack();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await settled(page);
+    await expect(globe(page)).toHaveAttribute('data-shown', name);
+    expect((await keptIn(page))?.words?.sign).toBe(name);
+  }
+});
+
+test('a dialog in the other language is closed by "Back" also when one was closed before the switch', async ({ page }) => {
+  await open(page);
+  await home(page);
+  await page.locator('[data-open="sign"]').press('Enter');
+  await noticed(page);
+  await page.keyboard.press('Escape');
+  await noticed(page);
+  await page.getByRole('link', { name: 'In English' }).click();
+  await expect(button(page, 'Share')).toBeVisible();
+  const here = page.url();
+  await page.locator('[data-open="sign"]').press('Enter');
+  await noticed(page);
+  await page.goBack();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect(page.url()).toBe(here);
+});
+
+test('Esc puts the panel away, and the house stays as it was put right', async ({ page }) => {
   await open(page);
   await home(page);
   await putRight(page);

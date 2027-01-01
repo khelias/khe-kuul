@@ -1,3 +1,4 @@
+import { backCloses, openLayer, wireRoomsMenu } from '@khelias/ui/back';
 import { PAGES } from '../../content/copy/index.ts';
 import { paints, places } from '../../content/copy/lumekuul.ts';
 import { anyHome } from '../globe/anywhere.ts';
@@ -108,13 +109,12 @@ function showLetter(): void {
   }
   card.hidden = !theirs || state === 'edit';
 }
-let closing: CloseWatcher | null = null;
+let closing: (() => void) | null = null;
 function turnTo(next: State): void {
   state = page.dataset.state = next;
-  // the phone's "Back" and Esc close the panel as they do a dialog, where the browser has a CloseWatcher
-  closing?.destroy();
-  closing = next === 'edit' && 'CloseWatcher' in window ? new CloseWatcher() : null;
-  closing?.addEventListener('close', putAway);
+  // the phone's "Back" closes the panel as it does a dialog
+  closing?.();
+  closing = next === 'edit' ? openLayer(putAway) : null;
   // what was made by hand cannot be put right, only sent on
   need<HTMLElement>('[data-adopt]').hidden = handmade;
   need<HTMLElement>('[data-edit]').hidden = handmade;
@@ -215,6 +215,12 @@ stage.catch(() => { tell(t.failed); });
 
 /** What a reload finds of whose the house is, and whether it is still under the snow. */
 const standing = () => ({ mine: whose !== 'sent', back: whose === 'mended', sealed: held !== null, offered, placed, sure: placed, inRow });
+/** What the page has noted on the entry of the history that it stands on; the mark of a dialog (@khelias/ui/back) alone says nothing of
+ * the house, as algus.js knows too. */
+const noted = <T extends object>(): T | null => {
+  const entry = history.state as T | null;
+  return entry && Object.keys(entry).some((k) => k !== 'kheLayers') ? entry : null;
+};
 const nameOnShelf = ({ code, x, y, hand }: Kept) => hand ?? (code || `${String(x)} ${String(y)}`);
 /** What the address bar has for a house. What came by a short link is passed on by it for as long as it is what came. */
 const linkOf = (house: Kept) => (whose === 'sent' && cameBy ? `#${cameBy}` : toLink(house, paints));
@@ -222,7 +228,9 @@ function keep(change: Partial<Kept>): void {
   if (!shown) return;
   shown = { ...shown, ...change };
   const link = toLink(shown, paints);
-  history.replaceState(standing(), '', linkOf(shown));
+  // the entry may be a panel's or a dialog's (@khelias/ui/back)
+  const { kheLayers } = (history.state ?? {}) as { kheLayers?: unknown };
+  history.replaceState({ ...standing(), ...(kheLayers !== undefined && { kheLayers }) }, '', linkOf(shown));
   // a browser's own "share" would send it in place of the link; for one that opened with a link algus.js has done it
   document.querySelector('link[rel="canonical"]')?.remove();
   if (made && whose !== 'sent') remember({ house: nameOnShelf(shown), label: shown.words?.sign || (shown.words?.address ?? t.nameless), link, placed, offered, inRow });
@@ -497,9 +505,9 @@ function begin(sent = false, words: Words | null = null, locked = false): AbortS
 function settle(trouble: string): void {
   clearTimeout(late);
   // "Back" to a globe that does not come now: it stays there to be tried once more, and the one that is still here goes over it
-  const there = history.state as { tried?: boolean } | null;
+  const there = noted<{ tried?: boolean }>();
   if (trouble === t.busy && shown && there && !there.tried && location.hash !== linkOf(shown)) {
-    history.replaceState({ ...there, tried: true }, '');
+    history.replaceState({ ...history.state as object, tried: true }, '');
     history.pushState(standing(), '', linkOf(shown));
   }
   // the address bar may still hold a link that did not open
@@ -934,7 +942,7 @@ function open(): boolean {
   clearTimeout(writing);
   // a sheet tells later that it was closed, and the address bar has the new link by then
   signed = false;
-  const before = history.state as { mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean; sure?: boolean; inRow?: boolean } | null;
+  const before = noted<{ mine?: boolean; back?: boolean; sealed?: boolean; offered?: number; placed?: boolean; sure?: boolean; inRow?: boolean }>();
   const from = before?.back ? 'mended' : before?.mine ? 'mine' : 'sent';
   const how = { again: before !== null, sealed: !before || before.sealed === true, offered: before?.offered,
     // of a sent house an older page said that its door is placed when the sender had only been offered it
@@ -975,11 +983,22 @@ async function openShort(short: string, from: Whose, sealed: boolean, wished: (k
   showLetter();
   show({ ...wished(kept), short }, from, signal);
 }
+/** Whether a step back only closed a panel or a dialog: the page then does not hear of it (@khelias/ui/back). */
+let onlyClosed = false;
+window.addEventListener('popstate', () => { onlyClosed = true; }, { capture: true });
+// it listens from here on: after the line above and before the page's own. Chromium asks them in this order, Safari those that capture first
+wireRoomsMenu();
 window.addEventListener('hashchange', () => {
+  // the house may have been put right or named there, and the entry below still has its link from before
+  if (onlyClosed) {
+    keep({});
+    return;
+  }
   more = MORE;
   if (!open()) refuse();
 });
 window.addEventListener('popstate', () => {
+  onlyClosed = false;
   // the same link may be a sent globe and the one that somebody made theirs, and then no other event tells of the step
   const { mine = false } = (history.state ?? {}) as { mine?: boolean };
   if (shown && location.hash === linkOf(shown) && (state === 'busy' || mine !== (whose !== 'sent'))) open();
@@ -1098,11 +1117,15 @@ function leaveSent(): void {
 /** A sent house becomes the person's own; its sender's words do not go on with it. */
 function takeOver(as: Whose): void {
   if (!shown) return;
+  // the panel's own entry goes over theirs, not over what was sent
+  const editing = closing;
+  editing?.();
   leaveSent();
   whose = as;
   // the house keeps the name that it came with
   const { address, sign } = shown.words ?? {};
   keep({ words: { ...(address && { address }), ...(sign && { sign }) } });
+  if (editing) closing = openLayer(putAway);
   tell('');
 }
 tapped('[data-adopt]', putRight);
@@ -1127,6 +1150,7 @@ function putAway(): void {
   pickDoor();
 }
 tapped('[data-done]', putAway);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state === 'edit' && !document.querySelector('dialog[open]')) putAway(); });
 
 tapped('[data-less-door]', () => {
   const fittings = globe?.fittings();
@@ -1507,6 +1531,7 @@ tapped('[data-close]', (b) => { b.closest('dialog')?.close(); });
   let began = false;
   d.addEventListener('pointerdown', (e) => { began = beside(e); });
   d.addEventListener('click', (e) => { if (began && beside(e)) d.close(); });
+  backCloses(d);
 });
 search.addEventListener('close', () => { closeList(); });
 

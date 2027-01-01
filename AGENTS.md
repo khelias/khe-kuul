@@ -92,7 +92,8 @@ snow globe. Its point is to bring people to khe.ee, so it links that.
   and `web/static/algus.js` decides before the first paint whom the page opens for.
 - The yellow button is the next step in every state: an address, the shake, one's own house, "Jaga". What was sent is its
   sender's until something in it is changed, not when "Muuda" is opened, and stays in the browser's history under what
-  comes in its place, so that "Back" brings it with its letter. A pen is on the plate only where a tap writes on it.
+  comes in its place, so that "Back" brings it with its letter. "Back" from the panel or a dialog only closes it
+  (`@khelias/ui/back`, the one thing taken from that package), and the entry below then gets the link of the house as it is now. A pen is on the plate only where a tap writes on it.
 - From 30 December to 5 January a sent globe has fireworks and a wish, one's own the northern
   lights (`globe/newyear.ts`).
 - A page that was left open loads the newer one when it is seen again (`globe/newer.ts`).

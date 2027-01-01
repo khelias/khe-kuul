@@ -20,6 +20,7 @@
     "@fontsource-variable/instrument-sans": "^6.0.0",
     "@fontsource/libre-caslon-text": "^6.0.0",
     "@khelias/geo": "0.7.1",
+    "@khelias/ui": "0.23.0",
     "three": "0.187.0"
   },
   "devDependencies": {

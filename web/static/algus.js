@@ -15,9 +15,11 @@
     sessionStorage.removeItem('over');
     if (over && !history.state && over.hash === location.hash) history.replaceState(over.state, '');
   } catch (e) { /* it opens as a link does */ }
+  // the mark of a dialog that was closed (@khelias/ui/back) says nothing of the globe
+  var noted = history.state && Object.keys(history.state).some(function (k) { return k !== 'kheLayers'; }) ? history.state : null;
   // a short one (1-…) does not say before it is opened whether there are words with it
   var link = /^#(?:#|%23)*(?:1-[0-9A-Za-z]{3}|[0-9A-Za-z]{3,900}(-[0-9A-Za-z])?)/.exec(location.hash);
-  root.dataset.opens = !link ? 'empty' : !history.state || history.state.sealed ? 'sent' : history.state.mine ? 'mine' : 'again';
+  root.dataset.opens = !link ? 'empty' : !noted || noted.sealed ? 'sent' : noted.mine ? 'mine' : 'again';
   if (link && link[1]) root.dataset.worded = '';
   // a browser's own "share" would send it in place of the link, also while the house is on its way or does not come
   var canonical = link && document.querySelector('link[rel="canonical"]');
@@ -31,7 +33,8 @@
   document.addEventListener('click', function (e) {
     if (!tongue(e)) return;
     inStep(e);
-    try { sessionStorage.setItem('over', JSON.stringify({ hash: location.hash, state: history.state })); } catch (e) { /* it opens there as a sent one */ }
+    // but for the mark of a closed dialog (@khelias/ui/back), which is of this page's history
+    try { sessionStorage.setItem('over', JSON.stringify({ hash: location.hash, state: history.state }, function (k, v) { return k === 'kheLayers' ? undefined : v; })); } catch (e) { /* it opens there as a sent one */ }
   });
   // the sharp picture comes whole, not in strips; until then the small one in the page is seen
   root.dataset.still = '';
