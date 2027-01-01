@@ -38,7 +38,10 @@ if (other) {
 
 const browser = await chromium.launch(process.platform === 'darwin' ? { args: ['--use-angle=metal', '--enable-gpu'] } : {});
 async function opens({ name, link }) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  // these openings are not visitors' (estate ADR-061)
+  await context.addCookies([{ name: 'khe-count', value: 'off', url: site }]);
+  const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   let byHand = false;
@@ -55,7 +58,7 @@ async function opens({ name, link }) {
   } catch (e) {
     say(false, `${name}: ${await page.locator('[data-status]').textContent().catch(() => '')} ${e.message.split('\n')[0]}`);
   } finally {
-    await page.close();
+    await context.close();
   }
 }
 // a few at a time: each draws a globe
