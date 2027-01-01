@@ -773,6 +773,27 @@ test('"Back" puts the panel away, and the house and its link stay as they were p
   expect(await hashOf(page)).toBe(yellow);
 });
 
+test('"Back" closes the box of what is real here, the sharing and the picture, and the house stays', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined }); });
+  await open(page);
+  await home(page);
+  const link = await hashOf(page);
+  const closes = async (which: string, opened: () => Promise<void>) => {
+    await opened();
+    const dialog = page.locator(`[data-dialog="${which}"]`);
+    await expect(dialog).toHaveAttribute('open');
+    await noticed(page);
+    await page.goBack();
+    await expect(dialog).not.toHaveAttribute('open');
+    await expect(globe(page)).toHaveAttribute('data-shown', 'Männi tee 7');
+    expect(await hashOf(page)).toBe(link);
+  };
+  await closes('about', () => about(page));
+  await closes('share', () => button(page, 'Jaga').click());
+  // the page opens this one by itself, where a browser does not take the picture
+  await closes('keep', () => page.evaluate(() => { document.querySelector<HTMLDialogElement>('[data-dialog="keep"]')?.showModal(); }));
+});
+
 test('"Back" puts the panel away from a sent house that became theirs, and the next one brings what was sent', async ({ page }) => {
   await open(page, 'ok', LETTER);
   await reveal(page);
