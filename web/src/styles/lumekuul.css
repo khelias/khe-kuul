@@ -314,6 +314,7 @@ dd.unknown { color: var(--pale); }
 details { margin-top: 0.75rem; }
 summary { min-height: 2.75rem; line-height: 2.75rem; font-weight: 600; cursor: pointer; touch-action: manipulation; }
 details p:first-of-type { margin-top: 0; }
+details a { display: inline-block; padding: 0.75rem 0; color: inherit; text-underline-offset: 3px; }
 /* the picture as it will be on the screen, beside or, for a wide screen, over the buttons */
 .give { display: flex; flex-wrap: wrap; align-items: center; gap: 1.25rem; margin-top: 1rem; }
 .give > :last-child { flex: 1 1 9rem; }

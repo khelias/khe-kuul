@@ -130,11 +130,12 @@ export const lumekuul: Copy = {
   aboutData: 'What data goes where?',
   aboutLink: [
     'Your browser asks the Estonian state directly for the address, the house, the trees, the streets and the plots: the address data system, the building register and the Land and Spatial Development Board. Our server only learns which square of 250 or 500 metres the house is in, sometimes also the squares next to it. We do not store that. The shape of a building made by hand comes from our server.',
-    'We count how many times the page is opened, where people come from, how many globes are made and whether the door stayed on the side where we put it. We do not track who visits.',
+    'We count visitors (the country, the city and the site you came from), the globes made and on how many the door stays where we put it. We do not store the IP address.',
     'When you press “Share”, your browser locks the house, the address, the plate, the name and the words, and our server keeps them locked so that the link can be short. The key is only in the link: we cannot read them, but anybody who gets the link sees everything. The address goes along even if the plate says something else.',
     'A short link still opens years from now. If you want us to delete the globe, send its link to info@khe.ee.',
     'The list of globes you have made is only in this browser.',
   ],
+  aboutCount: 'Privacy',
   khe: 'KHE.ee front page',
   more: 'See what else KHE makes',
 };

@@ -161,11 +161,12 @@ export const lumekuul = {
   /** where the data comes from and what reaches us, what is counted, and what a link holds */
   aboutLink: [
     'Aadressi, maja, puude, tänavate ja kruntide andmed küsib sinu brauser otse riigilt: aadressiandmete süsteemist, ehitisregistrist ning Maa- ja Ruumiametist. Meie serverisse jõuab sellest ainult see, millises 250 või 500 meetri laiuses ruudus maja asub, vahel ka selle kõrvalruudud. Seda me ei salvesta. Käsitsi tehtud hoone kuju tuleb meie serverist.',
-    'Loeme kokku, mitu korda leht avatakse, kust siia tullakse, mitu lumekuuli tehakse ja kas uks jäi sellele küljele, kuhu me selle panime. Seda, kes lehel käib, me ei jälgi.',
+    'Loendame külastajaid (riik, linn ja sait, kust tulid), lumekuule ja seda, mitmel jääb uks sinna, kuhu me selle panime. IP-aadressi me ei salvesta.',
     'Kui vajutad „Jaga“, paneb sinu brauser maja, aadressi, sildi, nime ja sõnad lukku ning meie server hoiab neid lukustatult, et link oleks lühike. Võti on ainult lingis: meie neid lugeda ei saa, aga igaüks, kes lingi saab, näeb kõike. Aadress läheb kaasa ka siis, kui sildil on midagi muud.',
     'Lühike link avaneb ka aastate pärast. Kui soovid, et me selle kuuli kustutaksime, saada link aadressil info@khe.ee.',
     'Sinu tehtud lumekuulide loend on ainult selles brauseris.',
   ],
+  aboutCount: 'Privaatsus',
   khe: 'KHE.ee avaleht',
   more: 'Vaata, mida KHE veel teeb',
 } as const;

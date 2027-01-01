@@ -1362,6 +1362,7 @@ test('the box tells what the state knows of a house that was typed, and what is 
   await expect(page.getByText('Meie serverisse jõuab')).toBeHidden();
   await page.getByText('Mis andmed kuhu lähevad?').click();
   await expect(page.getByText('Meie serverisse jõuab')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Privaatsus' })).toHaveAttribute('href', 'https://khe.ee/privacy/?lang=et#visits');
 });
 
 test('of a sent house the register is asked when the box is opened, and nothing is told while it is under the snow @phone', async ({ page }) => {

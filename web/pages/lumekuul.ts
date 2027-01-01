@@ -319,6 +319,7 @@ ${t.aboutParts.map(told).join('\n')}
 <details>
 <summary>${esc(t.aboutData)}</summary>
 ${t.aboutLink.map((p) => `<p>${esc(p)}</p>`).join('\n')}
+<a href="${khe}privacy/?lang=${language}#visits">${esc(t.aboutCount)}</a>
 </details>
 <a class="more" href="${khe}">${mark}${esc(t.more)}</a>
 </dialog>
